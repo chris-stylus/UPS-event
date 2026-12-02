@@ -6,7 +6,7 @@
     <title>Smart QR Event Wallet</title>
     <!-- 1. Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
     <!-- 2. QR Code Generation Library --><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <!-- 3. QR Code Scanning Library --><script src="https://unpkg.com/html5-qrcode@2.0.9/html5-qrcode.min.js"></script>
+    <!-- 3. QR Code Scanning Library --><script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <!-- 4. jsPDF Library --><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <!-- 5. html2canvas Library --><script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <!-- 6. Firebase SDKs --><script type="module">
@@ -338,12 +338,42 @@
             currentUnsubscribes = [];
         }
 
-        function stopAllScanners() {
-            [html5QrCode, stallQrScanner, adminRechargeQrScanner].forEach(scanner => {
+        async function stopAllScanners() {
+            const scanners = [html5QrCode, stallQrScanner, adminRechargeQrScanner];
+            for (const scanner of scanners) {
                 try {
-                    if (scanner && (scanner.isScanning || scanner.getState() === 2)) scanner.stop();
+                    if (scanner && (scanner.isScanning || (typeof scanner.getState === 'function' && scanner.getState() === 2))) {
+                        await scanner.stop();
+                    }
                 } catch (e) {}
-            });
+            }
+        }
+
+        async function startCameraWithFallback(scannerInstance, onSuccess) {
+            if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+                throw new Error("Camera requires HTTPS or localhost. Please open this site over https:// (e.g., GitHub Pages).");
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error("Camera API not supported in this browser.");
+            }
+            const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+            try {
+                await scannerInstance.start({ facingMode: "environment" }, config, onSuccess, () => {});
+                return;
+            } catch (err1) {
+                try {
+                    await scannerInstance.start({ facingMode: "user" }, config, onSuccess, () => {});
+                    return;
+                } catch (err2) {
+                    const cameras = await Html5Qrcode.getCameras();
+                    if (cameras && cameras.length > 0) {
+                        const backCam = cameras.find(c => /back|rear|environment/i.test(c.label)) || cameras[0];
+                        await scannerInstance.start(backCam.id, config, onSuccess, () => {});
+                        return;
+                    }
+                    throw err1;
+                }
+            }
         }
 
         function escapeHTML(str) {
@@ -368,17 +398,19 @@
             document.getElementById('btnCancelScan').onclick = () => showView('home');
         }
 
-        function startScanner(loginType) {
+        async function startScanner(loginType) {
             showView('scanner');
+            await stopAllScanners();
             document.getElementById('scannerTitle').textContent = `Scan ${loginType.charAt(0).toUpperCase() + loginType.slice(1)} QR Code`;
             if (!html5QrCode) html5QrCode = new Html5Qrcode("qr-reader");
 
-            html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 250 } }, (decodedText) => handleLoginScan(decodedText, loginType))
-                .catch(err => {
-                    console.error("Scanner start error:", err);
-                    showAlert("Could not start camera.");
-                    showView('home');
-                });
+            try {
+                await startCameraWithFallback(html5QrCode, (decodedText) => handleLoginScan(decodedText, loginType));
+            } catch (err) {
+                console.error("Scanner start error:", err);
+                showAlert("Camera error: " + (err?.message || err || "Please allow camera permission."));
+                showView('home');
+            }
         }
 
         async function handleLoginScan(userId, loginType) {
@@ -1569,11 +1601,12 @@
             document.getElementById('btnStallPaymentCancel').onclick = () => loadStallDashboard();
             document.getElementById('btnStallConfirmPayment').onclick = processPayment;
         }
-        function startStallPaymentScan() {
-             showView('stallPayment'); appState.scannedStudentId = null; appState.stallCart = {};
+        async function startStallPaymentScan() {
+             showView('stallPayment'); await stopAllScanners(); appState.scannedStudentId = null; appState.stallCart = {};
              document.getElementById('stallPaymentDetails').classList.add('hidden'); document.getElementById('stall-qr-reader-container').classList.remove('hidden'); document.getElementById('btnStallConfirmPayment').classList.add('hidden');
              if(!stallQrScanner) stallQrScanner = new Html5Qrcode("stall-qr-reader");
-             stallQrScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, async (text) => {
+             try {
+             await startCameraWithFallback(stallQrScanner, async (text) => {
                  stopAllScanners(); showLoading('Fetching...');
                  try {
                      const docSnap = await getDoc(doc(usersRef(), text));
@@ -1604,7 +1637,12 @@
 
                      buildCartUI(studentData.balance, restrictedBal);
                  } catch(e) { showAlert(e.message); loadStallDashboard(); } finally { hideLoading(); }
-             }, ()=>{});
+             });
+             } catch (err) {
+                 console.error("Stall scanner error:", err);
+                 showAlert("Camera error: " + (err?.message || err || "Please allow camera permission."));
+                 loadStallDashboard();
+             }
         }
         function buildCartUI(mainBal, restrictedBal) {
             const el = document.getElementById('stallCart');
@@ -1690,15 +1728,16 @@
             document.getElementById('btnAdminConfirmRecharge').onclick = () => _processBalanceChange('recharge', 1);
             document.getElementById('btnAdminConfirmCashOut').onclick = () => _processBalanceChange('cash_out', -1);
         }
-        function startAdminRechargeScan() {
-             showView('adminRecharge'); appState.scannedStudentId=null;
+        async function startAdminRechargeScan() {
+             showView('adminRecharge'); await stopAllScanners(); appState.scannedStudentId=null;
              document.getElementById('adminRechargeDetails').classList.add('hidden');
              document.getElementById('admin-recharge-qr-reader-container').classList.remove('hidden');
              document.getElementById('btnAdminConfirmRecharge').classList.add('hidden');
              document.getElementById('btnAdminConfirmCashOut').classList.add('hidden');
              document.getElementById('adminRechargeAmount').value = '';
              if(!adminRechargeQrScanner) adminRechargeQrScanner = new Html5Qrcode("admin-recharge-qr-reader");
-             adminRechargeQrScanner.start({facingMode:"environment"},{fps:10,qrbox:250}, async (text)=>{
+             try {
+             await startCameraWithFallback(adminRechargeQrScanner, async (text)=>{
                  stopAllScanners(); showLoading('Fetching...');
                  try {
                      const d = await getDoc(doc(usersRef(),text));
@@ -1714,7 +1753,12 @@
                      document.getElementById('btnAdminConfirmRecharge').classList.remove('hidden');
                      document.getElementById('btnAdminConfirmCashOut').classList.remove('hidden');
                  } catch(e){ showAlert(e.message); loadAdminDashboard(appState.currentUser.role); } finally { hideLoading(); }
-             }, ()=>{}).catch(()=>{});
+             });
+             } catch (err) {
+                 console.error("Admin recharge scanner error:", err);
+                 showAlert("Camera error: " + (err?.message || err || "Please allow camera permission."));
+                 loadAdminDashboard(appState.currentUser.role);
+             }
         }
         async function _processBalanceChange(type, sign) {
              const amt = parseFloat(document.getElementById('adminRechargeAmount').value);
@@ -2596,4 +2640,3 @@
     </div>
 </body>
 </html>
- 
