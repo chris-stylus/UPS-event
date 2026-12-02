@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,7 +6,7 @@
     <title>Smart QR Event Wallet</title>
     <!-- 1. Tailwind CSS --><script src="https://cdn.tailwindcss.com"></script>
     <!-- 2. QR Code Generation Library --><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <!-- 3. QR Code Scanning Library --><script src="https://unpkg.com/html5-qrcode@2.0.9/dist/html5-qrcode.min.js"></script>
+    <!-- 3. QR Code Scanning Library --><script src="https://unpkg.com/html5-qrcode@2.0.9/html5-qrcode.min.js"></script>
     <!-- 4. jsPDF Library --><script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <!-- 5. html2canvas Library --><script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <!-- 6. Firebase SDKs --><script type="module">
@@ -61,6 +60,8 @@
             eventInfo: "Welcome to the event! Details will be posted here.",
             votingConfig: [],
             allStallsForExport: [],
+            stallMessagesFilter: 'pending',
+            allStallMessagesCache: [],
             globalConfig: {
                 schoolName: 'Udaya Public School',
                 schoolAddress: 'Mahadev Jharkhandi, Kunraghat, Gorakhpur',
@@ -82,12 +83,13 @@
         const usersRef = () => collection(db, 'artifacts', appId, 'public', 'data', 'users');
         const stallsRef = () => collection(db, 'artifacts', appId, 'public', 'data', 'stalls');
         const transactionsRef = () => collection(db, 'artifacts', appId, 'public', 'data', 'transactions');
+        const stallMessagesRef = () => collection(db, 'artifacts', appId, 'public', 'data', 'stallMessages');
         const configRef = () => doc(db, 'artifacts', appId, 'public', 'data', 'eventConfig', 'config');
         const classesRef = () => doc(db, 'artifacts', appId, 'public', 'data', 'eventConfig', 'classes');
         const eventInfoRef = () => doc(db, 'artifacts', appId, 'public', 'data', 'eventConfig', 'info');
         const votesRef = () => collection(db, 'artifacts', appId, 'public', 'data', 'votes');
         const votingConfigRef = () => doc(db, 'artifacts', appId, 'public', 'data', 'eventConfig', 'voting');
-       
+
         let studentVotesCache = {};
 
         document.addEventListener('DOMContentLoaded', () => {
@@ -137,7 +139,7 @@
             if (btnConfirmYes) btnConfirmYes.onclick = () => { if (confirmCallback) confirmCallback(); confirmCallback = null; confirmModal?.classList.add('hidden'); };
             if (btnCancelItemEdit) btnCancelItemEdit.onclick = () => editItemModal?.classList.add('hidden');
             if (btnSaveItemChanges) btnSaveItemChanges.onclick = handleSaveItemChanges;
-           
+
             const btnCancelVotingEdit = document.getElementById('btnCancelVotingEdit');
             const btnSaveVotingOptions = document.getElementById('btnSaveVotingOptions');
             if(btnCancelVotingEdit) btnCancelVotingEdit.onclick = () => document.getElementById('editVotingOptionsModal')?.classList.add('hidden');
@@ -277,7 +279,7 @@
                 else if (appState.currentView === 'adminDashboard') document.getElementById('adminEventInfoTextarea').value = content;
             });
         }
-       
+
         function loadVotingConfig() {
             onSnapshot(votingConfigRef(), (docSnap) => {
                 let config = [];
@@ -289,7 +291,7 @@
                 renderVotingCategories(document.getElementById('votingCategoriesList'));
             });
         }
-       
+
         function formatEventInfo(text) {
            let escapedText = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
            return escapedText.replace(/\n/g, '<br>');
@@ -319,7 +321,7 @@
                 modal.classList.remove('hidden');
             }
         }
-       
+
         function showConfirm(message, onYesCallback) {
              if (confirmModalMessage && confirmModal) {
                 confirmModalMessage.textContent = message;
@@ -343,7 +345,7 @@
                 } catch (e) {}
             });
         }
-       
+
         function escapeHTML(str) {
             if (typeof str !== 'string') return '';
             return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
@@ -370,7 +372,7 @@
             showView('scanner');
             document.getElementById('scannerTitle').textContent = `Scan ${loginType.charAt(0).toUpperCase() + loginType.slice(1)} QR Code`;
             if (!html5QrCode) html5QrCode = new Html5Qrcode("qr-reader");
-           
+
             html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 250 } }, (decodedText) => handleLoginScan(decodedText, loginType))
                 .catch(err => {
                     console.error("Scanner start error:", err);
@@ -387,10 +389,9 @@
                 if (!userDoc.exists()) throw new Error('Invalid QR Code.');
                 const user = userDoc.data();
                 if (user.role !== loginType) throw new Error(`Incorrect QR Code type (${user.role}).`);
-               
+
                 appState.currentUser = { id: userId, ...user };
-               
-                // If stall, fetch category from stalls collection too
+
                 if (loginType === 'stall') {
                     const stallDoc = await getDoc(doc(stallsRef(), userId));
                     if (stallDoc.exists()) {
@@ -457,6 +458,7 @@
         function refreshAdminData() {
             showLoading('Refreshing all admin data...');
             loadAdminStudents();
+            loadAdminStallMessages();
             if(appState.currentUser.role === 'master_admin') {
                 loadAdminStallsAndMenus();
                 loadAdminReports();
@@ -497,24 +499,160 @@
                 };
             });
 
+            // Live Messages Panel Filter & Mobile Drawer Toggle
+            const btnFilterPending = document.getElementById('btnFilterMsgPending');
+            const btnFilterAll = document.getElementById('btnFilterMsgAll');
+            if (btnFilterPending && btnFilterAll) {
+                btnFilterPending.onclick = () => {
+                    appState.stallMessagesFilter = 'pending';
+                    btnFilterPending.classList.replace('bg-gray-700', 'bg-amber-600');
+                    btnFilterPending.classList.replace('text-gray-300', 'text-white');
+                    btnFilterAll.classList.replace('bg-amber-600', 'bg-gray-700');
+                    btnFilterAll.classList.replace('text-white', 'text-gray-300');
+                    renderAdminStallMessages();
+                };
+                btnFilterAll.onclick = () => {
+                    appState.stallMessagesFilter = 'all';
+                    btnFilterAll.classList.replace('bg-gray-700', 'bg-amber-600');
+                    btnFilterAll.classList.replace('text-gray-300', 'text-white');
+                    btnFilterPending.classList.replace('bg-amber-600', 'bg-gray-700');
+                    btnFilterPending.classList.replace('text-white', 'text-gray-300');
+                    renderAdminStallMessages();
+                };
+            }
+
+            const btnMobileLiveToggle = document.getElementById('btnMobileLiveAlertsToggle');
+            const livePanelWrapper = document.getElementById('adminLiveMessagesWrapper');
+            if (btnMobileLiveToggle && livePanelWrapper) {
+                btnMobileLiveToggle.onclick = () => {
+                    livePanelWrapper.classList.toggle('hidden');
+                    if (!livePanelWrapper.classList.contains('hidden')) {
+                        livePanelWrapper.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
+                };
+            }
+
             document.getElementById('btnAdminGenerateStudent').onclick = () => generateUser('student');
             document.getElementById('btnAdminBulkImport').onclick = handleBulkImport;
             document.getElementById('btnAdminRechargeStudent').onclick = startAdminRechargeScan;
             document.getElementById('adminSearchClassSelect').onchange = handleClassFilterChange;
             document.getElementById('btnDownloadAllPasses').onclick = generateClassPDF;
             document.getElementById('btnAdminSearchStudent').onclick = searchStudentByName;
-           
+
             document.getElementById('btnAdminGenerateStall').onclick = () => generateUser('stall');
             document.getElementById('btnAdminAddMenuItem').onclick = addMenuItem;
             document.getElementById('btnAdminSearchStall').onclick = searchStall;
             document.getElementById('btnDownloadAllStallPasses').onclick = () => generateBulkQRPasses(appState.allStallsForExport, 'stall');
-           
+
             document.getElementById('btnAdminAddClass').onclick = addAdminClass;
             document.getElementById('btnExportCSV').onclick = exportTransactionsToCSV;
             document.getElementById('btnAdminRefreshReports').onclick = () => loadAdminReports();
             document.getElementById('btnAdminSaveEventInfo').onclick = handleSaveEventInfo;
             document.getElementById('btnAdminAddVotingCategory').onclick = addVotingCategory;
             document.getElementById('btnAdminSaveGlobalConfig').onclick = handleSaveGlobalConfig;
+        }
+
+        // --- NEW: LIVE STALL MESSAGES LOGIC (ADMIN SIDE) ---
+        function loadAdminStallMessages() {
+            const unsub = onSnapshot(stallMessagesRef(), (snapshot) => {
+                const msgs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                msgs.sort((a, b) => {
+                    if (a.status !== b.status) return a.status === 'pending' ? -1 : 1;
+                    const tA = a.timestamp ? a.timestamp.seconds : Date.now() / 1000;
+                    const tB = b.timestamp ? b.timestamp.seconds : Date.now() / 1000;
+                    return tB - tA;
+                });
+                appState.allStallMessagesCache = msgs;
+                renderAdminStallMessages();
+            });
+            currentUnsubscribes.push(unsub);
+        }
+
+        function renderAdminStallMessages() {
+            const listEl = document.getElementById('adminLiveMessagesList');
+            const badgeDesktop = document.getElementById('adminLivePendingCount');
+            const badgeMobile = document.getElementById('mobileLivePendingCount');
+            const pulseDot = document.getElementById('adminLivePulseDot');
+            if (!listEl) return;
+
+            const allMsgs = appState.allStallMessagesCache || [];
+            const pendingCount = allMsgs.filter(m => m.status === 'pending').length;
+
+            if (badgeDesktop) badgeDesktop.textContent = pendingCount;
+            if (badgeMobile) badgeMobile.textContent = pendingCount;
+            if (pulseDot) pulseDot.classList.toggle('hidden', pendingCount === 0);
+
+            const filtered = appState.stallMessagesFilter === 'pending'
+                ? allMsgs.filter(m => m.status === 'pending')
+                : allMsgs;
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<div class="text-center py-8 text-gray-400 text-sm bg-gray-900/40 rounded-xl border border-dashed border-gray-700">
+                    ${appState.stallMessagesFilter === 'pending' ? 'No pending stall alerts right now.' : 'No messages from stalls yet.'}
+                </div>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(msg => {
+                const time = msg.timestamp ? new Date(msg.timestamp.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now';
+                const isPending = msg.status === 'pending';
+                let priorityBadge = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">Update</span>`;
+                let borderAccent = 'border-l-blue-500';
+                if (msg.priority === 'urgent') {
+                    priorityBadge = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-red-500/20 text-red-300 border border-red-500/40 animate-pulse">URGENT</span>`;
+                    borderAccent = 'border-l-red-500';
+                } else if (msg.priority === 'low_stock') {
+                    priorityBadge = `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">Low Stock</span>`;
+                    borderAccent = 'border-l-amber-500';
+                }
+
+                return `
+                    <div class="bg-gray-900/80 border border-gray-700/80 border-l-4 ${isPending ? borderAccent : 'border-l-emerald-500 opacity-70'} rounded-xl p-3.5 space-y-2 transition-all">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="font-bold text-white text-sm truncate">${escapeHTML(msg.stallName || 'Unknown Stall')}</p>
+                                <p class="text-[11px] text-gray-400 uppercase tracking-wide">${escapeHTML(msg.stallCategory || 'general')} &bull; ${time}</p>
+                            </div>
+                            <div class="flex-shrink-0">${priorityBadge}</div>
+                        </div>
+                        <p class="text-sm text-gray-200 leading-snug break-words">${escapeHTML(msg.message)}</p>
+                        <div class="flex items-center justify-between pt-2 border-t border-gray-800 gap-2">
+                            ${isPending
+                                ? `<button class="btn-resolve-stall-msg flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-1.5 px-3 rounded-lg transition-all" data-id="${msg.id}">Mark Resolved</button>`
+                                : `<span class="text-xs font-semibold text-emerald-400">✓ Resolved ${msg.resolvedBy ? `by ${escapeHTML(msg.resolvedBy)}` : ''}</span>`
+                            }
+                            <button class="btn-delete-stall-msg bg-gray-800 hover:bg-red-600/80 text-gray-300 hover:text-white text-xs font-medium py-1.5 px-2.5 rounded-lg transition-all" data-id="${msg.id}">Del</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.querySelectorAll('.btn-resolve-stall-msg').forEach(btn => {
+                btn.onclick = () => resolveStallMessage(btn.dataset.id);
+            });
+            document.querySelectorAll('.btn-delete-stall-msg').forEach(btn => {
+                btn.onclick = () => showConfirm('Delete this stall message?', () => deleteStallMessage(btn.dataset.id));
+            });
+        }
+
+        async function resolveStallMessage(msgId) {
+            try {
+                await updateDoc(doc(stallMessagesRef(), msgId), {
+                    status: 'resolved',
+                    resolvedBy: appState.currentUser?.id || 'admin',
+                    resolvedAt: serverTimestamp()
+                });
+            } catch (e) {
+                showAlert('Error updating message: ' + e.message);
+            }
+        }
+
+        async function deleteStallMessage(msgId) {
+            try {
+                await deleteDoc(doc(stallMessagesRef(), msgId));
+            } catch (e) {
+                showAlert('Error deleting message: ' + e.message);
+            }
         }
 
         async function handleSaveEventInfo() {
@@ -580,14 +718,14 @@
                     <p class="text-xs text-center break-all text-gray-500">${user.id}</p>
                 </div>
                 ${isAdmin ? `
-                <div class="flex space-x-2 mt-4 print-hide">
+                <div class="flex space-x-2 mt-4 max-w-xs mx-auto print-hide">
                     <button onclick="printPass('${passId}')" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg">Print Pass</button>
                     <button onclick="downloadQR('${qrInnerId}', '${user.name}')" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg">Download QR</button>
                 </div>` : ''}
             `;
             new QRCode(document.getElementById(qrInnerId), { text: user.id, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.H });
         }
-       
+
         window.printPass = function(elementId) {
              const passElement = document.getElementById(elementId);
             if (passElement) {
@@ -626,7 +764,7 @@
                 appState.currentClassStudentList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
                 studentListEl.innerHTML = appState.currentClassStudentList.map(student =>
-                    `<button class="btn-show-qr w-full text-left bg-gray-700 hover:bg-gray-600 p-3 rounded-lg" data-id="${student.id}" data-name="${student.name}" data-class="${student.class}">${student.name}</button>`
+                    `<button class="btn-show-qr w-full text-left bg-gray-700/80 hover:bg-gray-600 p-3 rounded-lg transition-colors" data-id="${student.id}" data-name="${student.name}" data-class="${student.class}">${student.name}</button>`
                 ).join('');
 
                 document.querySelectorAll('.btn-show-qr').forEach(btn => {
@@ -751,11 +889,8 @@
         // --- UPDATED LOAD ADMIN DASHBOARD ---
         function loadAdminDashboard(role) {
             showView('adminDashboard');
-            // appState.currentUser is now correctly set with the Admin's username in attachAdminLoginListeners
-           
             updateAdminGlobalConfigUI();
 
-            // Handle Role-Based UI
             const masterOnlyElements = [
                 document.querySelector('[data-target="panel-stalls"]'),
                 document.querySelector('[data-target="panel-classes"]'),
@@ -763,16 +898,14 @@
                 document.querySelector('[data-target="panel-event"]'),
                 document.querySelector('[data-target="panel-admins"]')
             ];
-           
-            // Hide all master tabs for sub-admins
+
             if (role === 'sub_admin') {
                 masterOnlyElements.forEach(el => el.classList.add('hidden'));
                 document.querySelector('[data-target="panel-students"]').click();
             } else {
                 masterOnlyElements.forEach(el => el.classList.remove('hidden'));
                 document.querySelector('[data-target="panel-students"]').click();
-               
-                // Load Master-only data
+
                 loadAdminStallsAndMenus();
                 loadAdminReports();
                 loadAdminClasses();
@@ -780,15 +913,16 @@
                 renderAdminAccountsList();
             }
 
-            // Common Data
+            // Common Data (for both master_admin & sub_admin)
             loadAdminStudents();
+            loadAdminStallMessages();
             const eventTextarea = document.getElementById('adminEventInfoTextarea');
             if (eventTextarea) eventTextarea.value = appState.eventInfo;
             renderAdminVotingConfig();
             updateAdminStallBulkDownloadButton();
         }
 
-        // --- NEW ADMIN ACCOUNT MANAGEMENT ---
+        // --- ADMIN ACCOUNT MANAGEMENT ---
         async function createSubAdmin() {
             const userIn = document.getElementById('newAdminUsername');
             const passIn = document.getElementById('newAdminPassword');
@@ -808,7 +942,7 @@
 
                 accounts.push({ username, password, role: 'sub_admin' });
                 await setDoc(configRef(), { adminAccounts: accounts }, { merge: true });
-               
+
                 userIn.value = ''; passIn.value = '';
                 showAlert("Sub-Admin created!");
             } catch (e) {
@@ -832,19 +966,19 @@
             const listEl = document.getElementById('adminAccountsList');
             if(!listEl) return;
             const accounts = appState.globalConfig.adminAccounts || [];
-           
+
             if (accounts.length === 0) {
-                listEl.innerHTML = '<p class="text-gray-400">No sub-admins created.</p>';
+                listEl.innerHTML = '<p class="text-gray-400 text-sm">No sub-admins created.</p>';
                 return;
             }
 
             listEl.innerHTML = accounts.map(acc => `
-                <div class="bg-gray-700 p-3 rounded-lg flex justify-between items-center">
+                <div class="bg-gray-700/80 p-3.5 rounded-xl flex justify-between items-center border border-gray-600/50">
                     <div>
                         <span class="font-bold text-white">${acc.username}</span>
                         <span class="text-xs text-gray-400 ml-2">(${acc.role})</span>
                     </div>
-                    <button class="btn-delete-admin bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded text-sm" data-username="${acc.username}">Delete</button>
+                    <button class="btn-delete-admin bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-lg text-sm" data-username="${acc.username}">Delete</button>
                 </div>
             `).join('');
 
@@ -852,7 +986,6 @@
                 btn.onclick = () => showConfirm(`Delete admin "${btn.dataset.username}"?`, () => deleteSubAdmin(btn.dataset.username));
             });
         }
-
 
         async function generateUser(role) {
             const nameInput = document.getElementById(role === 'student' ? 'adminStudentName' : 'adminStallName');
@@ -873,7 +1006,6 @@
             if (!name) return showAlert(`Please enter ${role} name.`);
             showLoading(`Generating ${role}...`);
             try {
-                // Initialize multiple balances for student
                 const newUser = {
                     name,
                     role,
@@ -884,13 +1016,13 @@
                     class: studentClass,
                     createdAt: serverTimestamp()
                 };
-               
+
                 const newDocRef = await addDoc(usersRef(), newUser);
                 const finalUserId = newDocRef.id;
                 await updateDoc(newDocRef, { userId: finalUserId });
-               
+
                 if (role === 'stall') await setDoc(doc(stallsRef(), finalUserId), { name, ownerId: finalUserId, menu: [], category: stallCategory });
-               
+
                 displayUserQR(qrContainer, { id: finalUserId, name, class: studentClass, role, category: stallCategory });
                 nameInput.value = '';
                 if (role === 'student') document.getElementById('adminStudentClassSelect').value = '';
@@ -905,7 +1037,7 @@
                 const genSelectEl = document.getElementById('adminStudentClassSelect');
                 let classNames = (docSnap.exists() && docSnap.data().classNames) ? docSnap.data().classNames.sort() : [];
                 listEl.innerHTML = classNames.length === 0 ? '<p class="text-gray-400">No classes.</p>' :
-                    classNames.map(name => `<div class="bg-gray-700 p-3 rounded-lg flex justify-between items-center"><span>${name}</span><button data-name="${name}" class="btn-delete-class bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-lg text-sm">Delete</button></div>`).join('');
+                    classNames.map(name => `<div class="bg-gray-700/80 border border-gray-600/40 p-3.5 rounded-xl flex justify-between items-center"><span class="font-medium">${name}</span><button data-name="${name}" class="btn-delete-class bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-lg text-sm">Delete</button></div>`).join('');
                 const optionsHTML = classNames.map(name => `<option value="${name}">${name}</option>`).join('');
                 searchSelectEl.innerHTML = '<option value="">Select Class</option>' + optionsHTML;
                 genSelectEl.innerHTML = '<option value="">Select Class</option>' + optionsHTML;
@@ -934,7 +1066,7 @@
             const q = query(usersRef(), where('role', '==', 'student'));
             const unsub = onSnapshot(q, (snapshot) => {
                 const listEl = document.getElementById('adminStudentList');
-                listEl.innerHTML = snapshot.empty ? '<p>No students.</p>' : snapshot.docs.map(d => `<div class="bg-gray-700 p-3 rounded-lg flex justify-between items-center"><div><span>${d.data().name} (${d.data().class||'N/A'})</span><span class="text-green-400 block text-sm">Main: ₹${d.data().balance.toFixed(2)} | Food: ₹${(d.data().balance_food||0).toFixed(2)}</span></div><button data-id="${d.id}" data-name="${d.data().name}" class="btn-delete-student bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-lg text-sm">Delete</button></div>`).join('');
+                listEl.innerHTML = snapshot.empty ? '<p class="text-gray-400">No students.</p>' : snapshot.docs.map(d => `<div class="bg-gray-700/80 border border-gray-600/40 p-3.5 rounded-xl flex justify-between items-center gap-2"><div class="min-w-0"><span class="font-medium block truncate">${d.data().name} <span class="text-xs text-gray-400">(${d.data().class||'N/A'})</span></span><span class="text-green-400 block text-xs mt-0.5">Main: ₹${d.data().balance.toFixed(2)} | Food: ₹${(d.data().balance_food||0).toFixed(2)}</span></div><button data-id="${d.id}" data-name="${d.data().name}" class="btn-delete-student bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-lg text-xs flex-shrink-0">Delete</button></div>`).join('');
                 document.querySelectorAll('.btn-delete-student').forEach(btn => {
                     const studentId = btn.dataset.id;
                     const studentName = btn.dataset.name;
@@ -947,17 +1079,17 @@
         function renderMenuList(menu, stallId, isAdminView) {
             if (!menu || menu.length === 0) return '<p class="text-sm text-gray-400">No menu items yet.</p>';
             return menu.map(item => `
-                <div class="flex justify-between items-center text-sm bg-gray-600 px-3 py-2 rounded">
+                <div class="flex justify-between items-center text-sm bg-gray-900/60 border border-gray-700/60 px-3 py-2.5 rounded-lg">
                     <div class="flex-1 min-w-0">
-                        <span class="block font-medium truncate">${item.name}</span>
-                        <span class="font-medium text-blue-300">₹${item.price.toFixed(2)}</span>
-                        <span class="ml-2 text-xs ${item.stock <= 0 ? 'text-red-400 font-bold' : 'text-gray-300'}">(${item.stock || 0} left)</span>
+                        <span class="block font-medium truncate text-white">${item.name}</span>
+                        <span class="font-semibold text-blue-300">₹${item.price.toFixed(2)}</span>
+                        <span class="ml-2 text-xs ${item.stock <= 0 ? 'text-red-400 font-bold' : 'text-gray-400'}">(${item.stock || 0} left)</span>
                     </div>
                     <div class="flex items-center space-x-2 flex-shrink-0 ml-2">
                         ${isAdminView ? `
-                        <input type="number" value="${item.stock || 0}" min="0" class="admin-stock-input bg-gray-700 text-white w-14 text-center rounded px-1 py-0.5 border border-gray-500 focus:ring-blue-500 focus:border-blue-500" data-item-id="${item.id}" data-stall-id="${stallId}">
-                        <button class="btn-edit-menu-item bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded text-xs" data-stall-id="${stallId}" data-item-id="${item.id}" data-name="${escapeHTML(item.name)}" data-price="${item.price}">Edit</button>
-                        <button class="btn-delete-menu-item bg-red-600 hover:bg-red-700 text-white px-2 py-1 rounded text-xs" data-stall-id="${stallId}" data-item-id="${item.id}" data-name="${escapeHTML(item.name)}">Del</button>
+                        <input type="number" value="${item.stock || 0}" min="0" class="admin-stock-input bg-gray-700 text-white w-14 text-center rounded px-1 py-1 border border-gray-500 focus:ring-blue-500 focus:border-blue-500" data-item-id="${item.id}" data-stall-id="${stallId}">
+                        <button class="btn-edit-menu-item bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1 rounded text-xs" data-stall-id="${stallId}" data-item-id="${item.id}" data-name="${escapeHTML(item.name)}" data-price="${item.price}">Edit</button>
+                        <button class="btn-delete-menu-item bg-red-600 hover:bg-red-700 text-white px-2.5 py-1 rounded text-xs" data-stall-id="${stallId}" data-item-id="${item.id}" data-name="${escapeHTML(item.name)}">Del</button>
                         ` : ''}
                     </div>
                 </div>
@@ -1018,12 +1150,12 @@
                 }
                 listEl.innerHTML = snapshot.docs.map(doc => {
                     const stall = doc.data();
-                    return `<div class="bg-gray-700 p-4 rounded-lg">
-                                <div class="flex justify-between items-center mb-2">
-                                    <h4 class="text-lg font-semibold">${stall.name} <span class="text-xs text-yellow-400 border border-yellow-400 rounded px-1 ml-2">${stall.category || 'General'}</span></h4>
-                                    <button data-id="${stall.ownerId}" data-name="${stall.name}" class="btn-delete-stall bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-lg text-sm">Delete</button>
+                    return `<div class="bg-gray-800 border border-gray-700 p-4 rounded-xl shadow-md">
+                                <div class="flex justify-between items-center mb-3 pb-2 border-b border-gray-700">
+                                    <h4 class="text-lg font-semibold text-white">${stall.name} <span class="text-xs text-yellow-300 border border-yellow-400/50 bg-yellow-400/10 rounded-full px-2 py-0.5 ml-2 uppercase">${stall.category || 'General'}</span></h4>
+                                    <button data-id="${stall.ownerId}" data-name="${stall.name}" class="btn-delete-stall bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded-lg text-xs">Delete</button>
                                 </div>
-                                <div class="mt-2 space-y-1">${renderMenuList(stall.menu, doc.id, true)}</div>
+                                <div class="mt-2 space-y-2">${renderMenuList(stall.menu, doc.id, true)}</div>
                             </div>`;
                 }).join('');
                 selectEl.innerHTML = snapshot.docs.map(doc => `<option value="${doc.id}">${doc.data().name}</option>`).join('');
@@ -1070,7 +1202,6 @@
             let allTx = []; let studentMap = new Map();
             const unsubTx = onSnapshot(query(transactionsRef()), snap => {
                 allTx = snap.docs.map(d=>d.data());
-                // Sort transactions by timestamp descending (newest first)
                 allTx.sort((a, b) => {
                     const tA = a.timestamp ? a.timestamp.seconds : 0;
                     const tB = b.timestamp ? b.timestamp.seconds : 0;
@@ -1101,8 +1232,8 @@
             document.getElementById('adminOutstandingBalance').textContent = `₹${(totalRecharged - totalSales - totalRefunded).toFixed(2)}`;
             document.getElementById('adminTotalTransactions').textContent = transactions.length;
             document.getElementById('adminAvgPurchaseValue').textContent = `₹${(purchaseCount > 0 ? totalSales / purchaseCount : 0).toFixed(2)}`;
-           
-            const renderSummary = (el, data) => el.innerHTML = Object.keys(data).length > 0 ? Object.entries(data).sort((a,b)=>b[1]-a[1]).map(([k,v]) => `<div class="flex justify-between p-2 bg-gray-700 rounded"><span>${k}</span><span class="font-medium">${typeof v === 'number' && k.includes('Class') ? '₹'+v.toFixed(2) : v + (typeof v === 'number' ? '' : ' sold')}</span></div>`).join('') : '<p class="text-gray-400 text-sm">No data.</p>';
+
+            const renderSummary = (el, data) => el.innerHTML = Object.keys(data).length > 0 ? Object.entries(data).sort((a,b)=>b[1]-a[1]).map(([k,v]) => `<div class="flex justify-between p-2.5 bg-gray-900/60 border border-gray-700/50 rounded-lg text-sm"><span>${k}</span><span class="font-semibold text-blue-300">${typeof v === 'number' && k.includes('Class') ? '₹'+v.toFixed(2) : v + (typeof v === 'number' ? '' : ' sold')}</span></div>`).join('') : '<p class="text-gray-400 text-sm">No data.</p>';
             renderSummary(document.getElementById('adminStallSalesSummary'), stallSales);
             renderSummary(document.getElementById('adminTopItemsList'), topItems);
             renderSummary(document.getElementById('adminClassSpendingSummary'), classSpending);
@@ -1110,12 +1241,11 @@
             document.getElementById('adminTransactionList').innerHTML = transactions.map(tx => {
                 const time = tx.timestamp ? new Date(tx.timestamp.seconds * 1000).toLocaleTimeString() : '...';
                 const itemsStr = tx.items ? tx.items.map(i => `${i.name} (x${i.quantity})`).join(', ') : '';
-                // Added Admin Name check
                 const adminLabel = tx.adminName ? ` <span class="text-xs text-gray-400">(by ${tx.adminName})</span>` : '';
 
-                if (tx.type === 'purchase') return `<div class="bg-gray-700 p-3 rounded-lg"><p class="font-semibold">${tx.studentName} paid ${tx.stallName}</p><p class="text-sm">${itemsStr}</p><div class="flex justify-between items-center mt-1"><span class="text-red-400 font-bold">- ₹${tx.amount.toFixed(2)}</span><span class="text-xs text-gray-400">${time}</span></div></div>`;
-                else if (tx.type === 'recharge') return `<div class="bg-gray-700 p-3 rounded-lg"><p class="font-semibold">${tx.studentName} recharged${adminLabel}</p><div class="flex justify-between items-center mt-1"><span class="text-green-400 font-bold">+ ₹${tx.amount.toFixed(2)}</span><span class="text-xs text-gray-400">${time}</span></div></div>`;
-                else if (tx.type === 'cash_out') return `<div class="bg-gray-700 p-3 rounded-lg"><p class="font-semibold">${tx.studentName} cash out${adminLabel}</p><div class="flex justify-between items-center mt-1"><span class="text-red-400 font-bold">- ₹${tx.amount.toFixed(2)}</span><span class="text-xs text-gray-400">${time}</span></div></div>`;
+                if (tx.type === 'purchase') return `<div class="bg-gray-900/60 border border-gray-700/60 p-3 rounded-xl"><p class="font-semibold text-sm">${tx.studentName} paid ${tx.stallName}</p><p class="text-xs text-gray-300 mt-0.5">${itemsStr}</p><div class="flex justify-between items-center mt-1.5"><span class="text-red-400 font-bold text-sm">- ₹${tx.amount.toFixed(2)}</span><span class="text-xs text-gray-400">${time}</span></div></div>`;
+                else if (tx.type === 'recharge') return `<div class="bg-gray-900/60 border border-gray-700/60 p-3 rounded-xl"><p class="font-semibold text-sm">${tx.studentName} recharged${adminLabel}</p><div class="flex justify-between items-center mt-1.5"><span class="text-green-400 font-bold text-sm">+ ₹${tx.amount.toFixed(2)}</span><span class="text-xs text-gray-400">${time}</span></div></div>`;
+                else if (tx.type === 'cash_out') return `<div class="bg-gray-900/60 border border-gray-700/60 p-3 rounded-xl"><p class="font-semibold text-sm">${tx.studentName} cash out${adminLabel}</p><div class="flex justify-between items-center mt-1.5"><span class="text-red-400 font-bold text-sm">- ₹${tx.amount.toFixed(2)}</span><span class="text-xs text-gray-400">${time}</span></div></div>`;
             }).join('');
             appState.allTransactionsForExport = transactions;
         }
@@ -1130,15 +1260,15 @@
                     results[v.category].total++;
                     results[v.category].options[v.option] = (results[v.category].options[v.option] || 0) + 1;
                 });
-                if (Object.keys(results).length === 0) listEl.innerHTML = '<p class="text-gray-400">No votes.</p>';
+                if (Object.keys(results).length === 0) listEl.innerHTML = '<p class="text-gray-400 text-sm">No votes.</p>';
                 else {
                     listEl.innerHTML = appState.votingConfig.map(cat => {
                         const res = results[cat.id];
                         if(!res) return '';
                         const sorted = Object.entries(res.options).sort((a,b)=>b[1]-a[1]);
-                        return `<div class="bg-gray-700 p-4 rounded-lg"><h4 class="text-xl font-bold mb-2 text-pink-300">${cat.title} (${res.total})</h4><div class="space-y-1">${sorted.map(([opt, cnt]) => {
+                        return `<div class="bg-gray-900/60 border border-gray-700/60 p-4 rounded-xl"><h4 class="text-lg font-bold mb-2 text-pink-300">${cat.title} (${res.total})</h4><div class="space-y-1.5">${sorted.map(([opt, cnt]) => {
                             const pct = ((cnt/res.total)*100).toFixed(1);
-                            return `<div class="flex justify-between text-sm"><span>${opt}</span><span>${cnt} (${pct}%)</span></div><div class="w-full bg-gray-600 rounded-full h-2"><div class="bg-pink-500 h-2 rounded-full" style="width: ${pct}%;"></div></div>`;
+                            return `<div class="flex justify-between text-xs"><span>${opt}</span><span>${cnt} (${pct}%)</span></div><div class="w-full bg-gray-700 rounded-full h-2"><div class="bg-pink-500 h-2 rounded-full" style="width: ${pct}%;"></div></div>`;
                         }).join('')}</div></div>`;
                     }).join('');
                 }
@@ -1147,13 +1277,13 @@
 
         function renderAdminVotingConfig() {
             const listEl = document.getElementById('adminVotingCategoriesList');
-            if(appState.votingConfig.length === 0) { listEl.innerHTML = '<p class="text-gray-400">No categories.</p>'; return; }
+            if(appState.votingConfig.length === 0) { listEl.innerHTML = '<p class="text-gray-400 text-sm">No categories.</p>'; return; }
             listEl.innerHTML = appState.votingConfig.map(c => `
-                <div class="bg-gray-700 p-3 rounded-lg space-y-2">
-                    <div class="flex justify-between items-center"><span class="font-bold text-lg">${c.title}</span><div class="space-x-2">
-                        <button class="btn-edit-voting-options bg-blue-600 text-white px-2 py-1 rounded text-sm" data-id="${c.id}" data-title="${escapeHTML(c.title)}" data-options="${escapeHTML(c.options.join('\n'))}">Edit</button>
-                        <button class="btn-delete-voting-category bg-red-600 text-white px-2 py-1 rounded text-sm" data-id="${c.id}" data-title="${escapeHTML(c.title)}">Del</button>
-                    </div></div><p class="text-sm space-x-1">${c.options.map(o=>`<span class="bg-gray-600 px-2 py-0.5 rounded-full text-xs">${o}</span>`).join(' ')}</p>
+                <div class="bg-gray-900/60 border border-gray-700/60 p-3.5 rounded-xl space-y-2">
+                    <div class="flex justify-between items-center"><span class="font-bold text-base">${c.title}</span><div class="space-x-2">
+                        <button class="btn-edit-voting-options bg-blue-600 text-white px-2.5 py-1 rounded-lg text-xs" data-id="${c.id}" data-title="${escapeHTML(c.title)}" data-options="${escapeHTML(c.options.join('\n'))}">Edit</button>
+                        <button class="btn-delete-voting-category bg-red-600 text-white px-2.5 py-1 rounded-lg text-xs" data-id="${c.id}" data-title="${escapeHTML(c.title)}">Del</button>
+                    </div></div><p class="text-sm flex flex-wrap gap-1">${c.options.map(o=>`<span class="bg-gray-700 px-2 py-0.5 rounded-full text-xs">${o}</span>`).join('')}</p>
                 </div>`).join('');
             document.querySelectorAll('.btn-delete-voting-category').forEach(btn => btn.onclick = () => showConfirm(`Delete category "${btn.dataset.title}"?`, () => deleteVotingCategory(btn.dataset.id, btn.dataset.title)));
             document.querySelectorAll('.btn-edit-voting-options').forEach(btn => btn.onclick = (e) => {
@@ -1164,7 +1294,7 @@
                 document.getElementById('editVotingOptionsModal').classList.remove('hidden');
             });
         }
-       
+
         async function addVotingCategory() {
             const title = document.getElementById('adminVotingCategoryTitle').value.trim();
             const options = document.getElementById('adminVotingCategoryOptions').value.split('\n').map(o=>o.trim()).filter(o=>o.length>0);
@@ -1215,12 +1345,10 @@
 
         function exportTransactionsToCSV() {
             if (appState.allTransactionsForExport.length === 0) return showAlert('No transactions.');
-            // CSV Header updated to include Admin
             let csv = "Date,Time,Type,Student,Amount,Stall,Items,Admin\r\n";
             appState.allTransactionsForExport.forEach(tx => {
                 const dt = tx.timestamp ? new Date(tx.timestamp.seconds * 1000) : new Date();
                 const itemsStr = tx.items ? tx.items.map(i => `${i.name}(x${i.quantity})`).join("|") : 'N/A';
-                // Data line updated to include tx.adminName
                 csv += [dt.toLocaleDateString(), dt.toLocaleTimeString(), tx.type, `"${tx.studentName}"`, tx.amount.toFixed(2), `"${tx.stallName||'N/A'}"`, `"${itemsStr}"`, `"${tx.adminName || ''}"`].join(',') + "\r\n";
             });
             const link = document.createElement("a");
@@ -1255,20 +1383,18 @@
             document.getElementById('studentPassClass').textContent = user.class || 'N/A';
             const qrContainer = document.getElementById('studentPassQR'); qrContainer.innerHTML = '';
             new QRCode(qrContainer, { text: user.id, width: 200, height: 200 });
-           
-            // Listen for changes to all balance types
+
             currentUnsubscribes.push(onSnapshot(doc(usersRef(), user.id), s => {
                 if(s.exists()) {
                     const d = s.data();
                     appState.currentUser.balance = d.balance;
-                    // Update UI with multiple balances
                     document.getElementById('studentBalanceMain').textContent = `₹${(d.balance||0).toFixed(2)}`;
                     document.getElementById('studentBalanceFood').textContent = `₹${(d.balance_food||0).toFixed(2)}`;
                     document.getElementById('studentBalanceGames').textContent = `₹${(d.balance_games||0).toFixed(2)}`;
                     document.getElementById('studentBalanceProduct').textContent = `₹${(d.balance_product||0).toFixed(2)}`;
                 } else logout();
             }));
-           
+
             document.getElementById('studentEventInfo').innerHTML = formatEventInfo(appState.eventInfo);
             loadStudentStallList(); loadStudentTransactionHistory(); loadStudentVotingPanel();
         }
@@ -1286,10 +1412,10 @@
             listEl.innerHTML = appState.votingConfig.map(c => {
                 const voted = studentVotesCache[c.id];
                 if (!c.options || c.options.length === 0) return '';
-                return `<div class="bg-gray-700 p-4 rounded-lg border-t-4 ${voted?'border-green-500':'border-pink-500'}">
+                return `<div class="bg-gray-900/70 border border-gray-700 p-5 rounded-xl border-t-4 ${voted?'border-t-green-500':'border-t-pink-500'}">
                     <h4 class="text-xl font-bold mb-3">${c.title}</h4>
-                    ${voted ? `<p class="text-green-400 font-bold">Voted: ${voted}</p>` :
-                    `<div class="space-y-2">${c.options.map(o => `<button class="btn-vote w-full text-left bg-gray-600 hover:bg-pink-600 p-2 rounded" data-id="${c.id}" data-opt="${escapeHTML(o)}">${o}</button>`).join('')}</div>`}
+                    ${voted ? `<p class="text-green-400 font-bold">✓ Voted: ${voted}</p>` :
+                    `<div class="space-y-2">${c.options.map(o => `<button class="btn-vote w-full text-left bg-gray-800 hover:bg-pink-600 p-3 rounded-lg transition-colors" data-id="${c.id}" data-opt="${escapeHTML(o)}">${o}</button>`).join('')}</div>`}
                 </div>`;
             }).join('');
             document.querySelectorAll('.btn-vote').forEach(b => b.onclick = (e) => showConfirm(`Vote for ${e.target.dataset.opt}?`, () => handleVoteSubmission(e.target.dataset.id, e.target.dataset.opt)));
@@ -1306,15 +1432,15 @@
              const listEl = document.getElementById('studentStallList');
              const stalls = Object.values(appState.allStallMenus);
              if (stalls.length === 0) { listEl.innerHTML = '<p class="text-gray-400">No stalls.</p>'; return; }
-             listEl.innerHTML = stalls.map(s => `<div class="bg-gray-800 p-4 rounded-lg"><h4 class="text-xl font-semibold text-blue-300">${s.name} <span class="text-xs border border-gray-500 rounded px-1 ml-2 text-gray-400">${s.category || 'General'}</span></h4><div class="mt-2 space-y-1">${renderMenuList(s.menu, null, false)}</div></div>`).join('');
+             listEl.innerHTML = stalls.map(s => `<div class="bg-gray-800 border border-gray-700 p-5 rounded-xl shadow-md"><h4 class="text-xl font-semibold text-blue-300 flex items-center justify-between"><span>${s.name}</span><span class="text-xs border border-gray-600 bg-gray-900 rounded-full px-2.5 py-0.5 text-gray-300 uppercase">${s.category || 'General'}</span></h4><div class="mt-3 space-y-2">${renderMenuList(s.menu, null, false)}</div></div>`).join('');
         }
 
         function loadStudentTransactionHistory() {
              currentUnsubscribes.push(onSnapshot(query(transactionsRef(), where('studentId', '==', appState.currentUser.id)), s => {
                  document.getElementById('studentTransactionList').innerHTML = s.empty ? '<p class="text-gray-400">No history.</p>' : s.docs.map(d => {
                      const tx = d.data(); const time = tx.timestamp ? new Date(tx.timestamp.seconds*1000).toLocaleString() : '...';
-                     if(tx.type === 'purchase') return `<div class="bg-gray-700 p-3 rounded-lg"><p class="font-semibold">Paid ${tx.stallName}</p><div class="flex justify-between"><span class="text-red-400">- ₹${tx.amount.toFixed(2)}</span><span class="text-xs text-gray-400">${time}</span></div></div>`;
-                     else if(tx.type === 'recharge') return `<div class="bg-gray-700 p-3 rounded-lg"><p class="font-semibold">Recharge</p><div class="flex justify-between"><span class="text-green-400">+ ₹${tx.amount.toFixed(2)}</span><span class="text-xs text-gray-400">${time}</span></div></div>`;
+                     if(tx.type === 'purchase') return `<div class="bg-gray-900/70 border border-gray-700/70 p-3.5 rounded-xl"><p class="font-semibold text-sm">Paid ${tx.stallName}</p><div class="flex justify-between mt-1"><span class="text-red-400 font-bold">- ₹${tx.amount.toFixed(2)}</span><span class="text-xs text-gray-400">${time}</span></div></div>`;
+                     else if(tx.type === 'recharge') return `<div class="bg-gray-900/70 border border-gray-700/70 p-3.5 rounded-xl"><p class="font-semibold text-sm">Recharge</p><div class="flex justify-between mt-1"><span class="text-green-400 font-bold">+ ₹${tx.amount.toFixed(2)}</span><span class="text-xs text-gray-400">${time}</span></div></div>`;
                      return '';
                  }).reverse().join('');
              }));
@@ -1326,6 +1452,20 @@
              document.getElementById('btnStallBack').onclick = logout;
              document.getElementById('btnStallScanToPay').onclick = startStallPaymentScan;
              document.getElementById('btnStallRefresh').onclick = refreshStallData;
+
+             // NEW: Stall Message Listeners
+             const btnSendMsg = document.getElementById('btnStallSendMessage');
+             if (btnSendMsg) btnSendMsg.onclick = sendStallMessage;
+
+             document.querySelectorAll('.btn-quick-msg').forEach(btn => {
+                 btn.onclick = () => {
+                     const textEl = document.getElementById('stallMessageInput');
+                     const prioEl = document.getElementById('stallMessagePriority');
+                     if (textEl) textEl.value = btn.dataset.msg;
+                     if (prioEl && btn.dataset.priority) prioEl.value = btn.dataset.priority;
+                 };
+             });
+
              const tabs = document.querySelectorAll('#stallDashboardView .stall-tab');
              tabs.forEach(tab => tab.onclick = () => {
                  tabs.forEach(t => { t.classList.replace('bg-blue-600', 'bg-gray-700'); t.classList.add('text-gray-300'); });
@@ -1334,27 +1474,94 @@
                  document.getElementById(tab.dataset.target).classList.remove('hidden');
              });
         }
+
+        // --- NEW: SEND & LOAD STALL MESSAGES (STALL SIDE) ---
+        async function sendStallMessage() {
+            const msgInput = document.getElementById('stallMessageInput');
+            const prioSelect = document.getElementById('stallMessagePriority');
+            const message = msgInput.value.trim();
+            const priority = prioSelect.value || 'normal';
+
+            if (!message) return showAlert('Please enter a message for the admin.');
+            showLoading('Sending update to Admin...');
+            try {
+                await addDoc(stallMessagesRef(), {
+                    stallId: appState.currentUser.id,
+                    stallName: appState.currentUser.name,
+                    stallCategory: appState.currentUser.category || 'general',
+                    priority,
+                    message,
+                    status: 'pending',
+                    timestamp: serverTimestamp()
+                });
+                msgInput.value = '';
+                prioSelect.value = 'normal';
+                showAlert('Update sent to Admin live panel!');
+            } catch (e) {
+                showAlert('Error sending message: ' + e.message);
+            } finally {
+                hideLoading();
+            }
+        }
+
+        function loadStallSentMessages() {
+            const listEl = document.getElementById('stallSentMessagesList');
+            if (!listEl || !appState.currentUser) return;
+
+            const unsub = onSnapshot(query(stallMessagesRef(), where('stallId', '==', appState.currentUser.id)), (snapshot) => {
+                const msgs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+                msgs.sort((a, b) => {
+                    const tA = a.timestamp ? a.timestamp.seconds : Date.now() / 1000;
+                    const tB = b.timestamp ? b.timestamp.seconds : Date.now() / 1000;
+                    return tB - tA;
+                });
+
+                if (msgs.length === 0) {
+                    listEl.innerHTML = '<p class="text-gray-400 text-sm">You have not sent any updates to Admin yet.</p>';
+                    return;
+                }
+
+                listEl.innerHTML = msgs.map(msg => {
+                    const time = msg.timestamp ? new Date(msg.timestamp.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now';
+                    const isResolved = msg.status === 'resolved';
+                    return `
+                        <div class="bg-gray-900/70 border border-gray-700/70 p-3.5 rounded-xl space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-xs uppercase font-semibold ${msg.priority === 'urgent' ? 'text-red-400' : msg.priority === 'low_stock' ? 'text-amber-400' : 'text-blue-400'}">${msg.priority.replace('_', ' ')}</span>
+                                <span class="text-xs px-2 py-0.5 rounded-full font-semibold ${isResolved ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}">${isResolved ? '✓ Resolved' : '● Pending'}</span>
+                            </div>
+                            <p class="text-sm text-gray-200 break-words">${escapeHTML(msg.message)}</p>
+                            <p class="text-[11px] text-gray-500 text-right">${time}</p>
+                        </div>
+                    `;
+                }).join('');
+            });
+            currentUnsubscribes.push(unsub);
+        }
+
         function loadStallDashboard() {
             if (!appState.currentUser) { logout(); return; }
             showView('stallDashboard');
             document.querySelector('[data-target="stall-panel-sales"]').click();
-           
-            // Display Stall Name & Category
+
             const category = appState.currentUser.category || 'general';
-            document.getElementById('stallName').innerHTML = `${appState.currentUser.name} <span class="text-sm font-normal bg-gray-700 px-2 py-1 rounded ml-2 uppercase text-yellow-300">${category}</span>`;
-           
+            document.getElementById('stallName').innerHTML = `${appState.currentUser.name} <span class="text-xs font-semibold bg-gray-700 px-2.5 py-1 rounded-full ml-2 uppercase text-yellow-300 align-middle">${category}</span>`;
+
             currentUnsubscribes.push(onSnapshot(doc(stallsRef(), appState.currentUser.id), s => {
                 if(s.exists()) { document.getElementById('stallMenuList').innerHTML = renderMenuList(s.data().menu, null, false); appState.currentUser.menu = s.data().menu; } else logout();
             }));
             currentUnsubscribes.push(onSnapshot(query(transactionsRef(), where('stallId', '==', appState.currentUser.id)), s => {
                 let total = 0;
-                document.getElementById('stallSaleList').innerHTML = s.empty ? '<p>No sales.</p>' : s.docs.map(d => {
+                document.getElementById('stallSaleList').innerHTML = s.empty ? '<p class="text-gray-400 text-sm">No sales yet.</p>' : s.docs.map(d => {
                     total += d.data().amount;
-                    return `<div class="bg-gray-700 p-3 rounded"><p>Sale to ${d.data().studentName}</p><span class="text-green-400">+ ₹${d.data().amount.toFixed(2)}</span></div>`;
+                    return `<div class="bg-gray-900/70 border border-gray-700/70 p-3.5 rounded-xl flex justify-between items-center"><p class="text-sm font-medium">Sale to ${d.data().studentName}</p><span class="text-green-400 font-bold">+ ₹${d.data().amount.toFixed(2)}</span></div>`;
                 }).reverse().join('');
                 document.getElementById('stallTotalSales').textContent = `₹${total.toFixed(2)}`;
+                const desktopSalesEl = document.getElementById('stallTotalSalesDesktopSync');
+                if (desktopSalesEl) desktopSalesEl.textContent = `₹${total.toFixed(2)}`;
             }));
             document.getElementById('stallEventInfo').innerHTML = formatEventInfo(appState.eventInfo);
+            loadStallSentMessages();
         }
 
         // --- STALL PAYMENT ---
@@ -1371,32 +1578,30 @@
                  try {
                      const docSnap = await getDoc(doc(usersRef(), text));
                      if(!docSnap.exists() || docSnap.data().role !== 'student') throw new Error('Invalid student.');
-                     
+
                      const studentData = docSnap.data();
                      appState.scannedStudentId = text;
                      appState.scannedStudentName = studentData.name;
-                     
+
                      document.getElementById('stallPaymentStudentName').textContent = studentData.name;
-                     
-                     // Show relevant balance based on stall category
+
                      const stallCat = (appState.currentUser.category || 'general').toLowerCase();
                      let balanceText = `Main: ₹${studentData.balance.toFixed(2)}`;
-                     
+
                      if (stallCat === 'food') balanceText = `Food: ₹${(studentData.balance_food||0).toFixed(2)} | ` + balanceText;
                      else if (stallCat === 'games') balanceText = `Games: ₹${(studentData.balance_games||0).toFixed(2)} | ` + balanceText;
                      else if (stallCat === 'product') balanceText = `Prod: ₹${(studentData.balance_product||0).toFixed(2)} | ` + balanceText;
-                     
+
                      document.getElementById('stallPaymentStudentBalance').textContent = balanceText;
                      document.getElementById('stall-qr-reader-container').classList.add('hidden');
                      document.getElementById('stallPaymentDetails').classList.remove('hidden');
                      document.getElementById('btnStallConfirmPayment').classList.remove('hidden');
-                     
-                     // Pass relevant restricted balance + main balance for validation logic
+
                      let restrictedBal = 0;
                      if(stallCat === 'food') restrictedBal = studentData.balance_food || 0;
                      else if(stallCat === 'games') restrictedBal = studentData.balance_games || 0;
                      else if(stallCat === 'product') restrictedBal = studentData.balance_product || 0;
-                     
+
                      buildCartUI(studentData.balance, restrictedBal);
                  } catch(e) { showAlert(e.message); loadStallDashboard(); } finally { hideLoading(); }
              }, ()=>{});
@@ -1406,9 +1611,9 @@
             const menu = appState.currentUser.menu || [];
             if(menu.length === 0) { el.innerHTML = '<p>No menu.</p>'; document.getElementById('btnStallConfirmPayment').classList.add('hidden'); return; }
             el.innerHTML = menu.map(i => `
-                <div class="bg-gray-700 p-3 rounded flex justify-between items-center">
-                    <div><p>${i.name}</p><p class="text-blue-300">₹${i.price}</p></div>
-                    <div class="flex items-center space-x-3"><button class="btn-cart bg-red-600 w-8 h-8 rounded-full" onclick="updateCart('${i.id}',false,${mainBal},${restrictedBal})">-</button><span id="qty-${i.id}">0</span><button class="btn-cart bg-green-600 w-8 h-8 rounded-full" onclick="updateCart('${i.id}',true,${mainBal},${restrictedBal})">+</button></div>
+                <div class="bg-gray-900/70 border border-gray-700 p-3.5 rounded-xl flex justify-between items-center">
+                    <div><p class="font-medium">${i.name}</p><p class="text-blue-300 text-sm font-semibold">₹${i.price}</p></div>
+                    <div class="flex items-center space-x-3"><button class="btn-cart bg-red-600 hover:bg-red-700 w-9 h-9 rounded-full font-bold" onclick="updateCart('${i.id}',false,${mainBal},${restrictedBal})">-</button><span id="qty-${i.id}" class="font-bold w-6 text-center">0</span><button class="btn-cart bg-green-600 hover:bg-green-700 w-9 h-9 rounded-full font-bold" onclick="updateCart('${i.id}',true,${mainBal},${restrictedBal})">+</button></div>
                 </div>`).join('');
             updateCartTotal(mainBal, restrictedBal);
         }
@@ -1423,7 +1628,6 @@
             appState.currentUser.menu.forEach(i => total += (appState.stallCart[i.id]||0) * i.price);
             document.getElementById('stallCartTotal').textContent = `₹${total.toFixed(2)}`;
             const btn = document.getElementById('btnStallConfirmPayment');
-            // Total available = Restricted Wallet + Main Wallet
             if(total > (mainBal + restrictedBal) || total === 0) { btn.disabled = true; btn.classList.add('opacity-50'); }
             else { btn.disabled = false; btn.classList.remove('opacity-50'); }
         }
@@ -1436,7 +1640,7 @@
                      const q = appState.stallCart[i.id] || 0;
                      if(q > 0) { total += i.price * q; items.push({id:i.id, name:i.name, price:i.price, quantity:q}); stockUpdates.push({id:i.id, q}); }
                  });
-                 
+
                  const stallCat = (appState.currentUser.category || 'general').toLowerCase();
 
                  await runTransaction(db, async (tx) => {
@@ -1444,35 +1648,31 @@
                      const stRef = doc(stallsRef(), appState.currentUser.id);
                      const sDoc = await tx.get(sRef); const stDoc = await tx.get(stRef);
                      const sData = sDoc.data();
-                     
-                     // 1. Determine which wallet to use
+
                      let restrictedKey = null;
                      if(stallCat === 'food') restrictedKey = 'balance_food';
                      else if(stallCat === 'games') restrictedKey = 'balance_games';
                      else if(stallCat === 'product') restrictedKey = 'balance_product';
-                     
+
                      let restrictedAmt = restrictedKey ? (sData[restrictedKey] || 0) : 0;
                      let mainAmt = sData.balance;
-                     
-                     // 2. Check total availability
+
                      if((restrictedAmt + mainAmt) < total) throw new Error("Low balance.");
-                     
-                     // 3. Stock Check
+
                      const menu = stDoc.data().menu;
                      stockUpdates.forEach(u => {
                          const idx = menu.findIndex(m => m.id === u.id);
                          if(menu[idx].stock < u.q) throw new Error("Stock changed.");
                          menu[idx].stock -= u.q;
                      });
-                     
-                     // 4. Deduct logic: Use Restricted first, then Main
+
                      let remainingTotal = total;
                      if (restrictedKey && restrictedAmt > 0) {
                          const deductRestricted = Math.min(restrictedAmt, remainingTotal);
                          tx.update(sRef, { [restrictedKey]: increment(-deductRestricted) });
                          remainingTotal -= deductRestricted;
                      }
-                     
+
                      if (remainingTotal > 0) {
                          tx.update(sRef, { balance: increment(-remainingTotal) });
                      }
@@ -1505,11 +1705,10 @@
                      if(!d.exists() || d.data().role !== 'student') throw new Error('Invalid.');
                      appState.scannedStudentId = text; appState.scannedStudentName = d.data().name;
                      document.getElementById('adminRechargeStudentName').textContent = d.data().name;
-                     // Show all balances
                      const data = d.data();
                      const balString = `Main: ₹${data.balance} | Food: ₹${data.balance_food||0} | Games: ₹${data.balance_games||0} | Prod: ₹${data.balance_product||0}`;
                      document.getElementById('adminRechargeStudentBalance').textContent = balString;
-                     
+
                      document.getElementById('admin-recharge-qr-reader-container').classList.add('hidden');
                      document.getElementById('adminRechargeDetails').classList.remove('hidden');
                      document.getElementById('btnAdminConfirmRecharge').classList.remove('hidden');
@@ -1519,20 +1718,18 @@
         }
         async function _processBalanceChange(type, sign) {
              const amt = parseFloat(document.getElementById('adminRechargeAmount').value);
-             const targetWallet = document.getElementById('adminRechargeType').value; // 'balance', 'balance_food', etc.
-             
+             const targetWallet = document.getElementById('adminRechargeType').value;
+
              if(!amt || amt<=0) return showAlert("Invalid amount.");
              showLoading("Processing...");
              try {
                  await runTransaction(db, async tx => {
                      const ref = doc(usersRef(), appState.scannedStudentId);
                      const d = await tx.get(ref);
-                     // Check balance if cashing out
                      const currentBal = d.data()[targetWallet] || 0;
                      if(sign === -1 && currentBal < amt) throw new Error("Low balance in selected wallet.");
-                     
+
                      tx.update(ref, { [targetWallet]: increment(amt * sign) });
-                     // Admin Name is correctly set here from appState.currentUser.id (which is the logged-in username)
                      tx.set(doc(transactionsRef()), { studentId: appState.scannedStudentId, studentName: appState.scannedStudentName, amount: amt, type, wallet: targetWallet, adminName: appState.currentUser.id, timestamp: serverTimestamp() });
                  });
                  showAlert("Done!"); loadAdminDashboard(appState.currentUser.role);
@@ -1570,9 +1767,8 @@
             const students = [];
             csvText.split('\n').forEach(line => {
                 const trimmed = line.trim();
-                const lastComma = trimmed.lastIndexOf(',');
                 const headerCheck = trimmed.toLowerCase();
-                if(headerCheck.startsWith("name") || headerCheck.startsWith("student")) return; // Skip header row
+                if(headerCheck.startsWith("name") || headerCheck.startsWith("student")) return;
                 const lastCommaIndex = trimmed.lastIndexOf(',');
                 if (lastCommaIndex > -1) {
                     const name = trimmed.substring(0, lastCommaIndex).trim();
@@ -1598,12 +1794,17 @@
             };
             reader.readAsText(fileInput.files[0]);
         }
-
     </script>
 
     <style>
-        .spinner { border-top-color: #3498db; animation: spin 1s linear infinite; }
+        .spinner { border-top-color: #3b82f6; animation: spin 1s linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
+        /* Custom sleek scrollbars for desktop */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #111827; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+
         @media print {
             body * { visibility: hidden; } .print-this-one, .print-this-one * { visibility: visible; }
             .print-this-one { position: absolute; left: 0; top: 0; width: 100%; max-width: 100%; margin: 0; padding: 0; border: none !important; box-shadow: none !important; background-color: white !important; }
@@ -1614,130 +1815,778 @@
         .event-info-content { white-space: pre-wrap; word-wrap: break-word; }
     </style>
 </head>
-<body class="bg-gray-900 text-white font-sans antialiased">
+<body class="bg-slate-950 text-white font-sans antialiased selection:bg-blue-500/30">
 
-    <!-- Main Container --><div class="container mx-auto p-4 max-w-lg min-h-screen pb-16">
+    <!-- Main Responsive Container (Full desktop + mobile utilization) -->
+    <div class="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 min-h-screen flex flex-col justify-between">
+        <div class="flex-1">
 
-        <!-- VIEW: Home --><div id="homeView" class="">
-            <header class="text-center my-12"> <h1 class="text-4xl font-bold text-blue-400 mb-2">Smart QR Event Wallet</h1> <p class="text-lg text-gray-300">Udaya Public School - Annual Fest 2025-26</p> </header>
-            <main class="space-y-6"> <button id="btnAdminLogin" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 px-6 rounded-lg shadow-lg text-lg transition-all">Admin Login</button> <button id="btnStallLogin" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-4 px-6 rounded-lg shadow-lg text-lg transition-all">Stall Login (Scan QR)</button> <button id="btnStudentLogin" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-6 rounded-lg shadow-lg text-lg transition-all">Student Login (Scan QR)</button> </main>
-        </div>
-
-        <!-- VIEW: Admin Login --><div id="adminLoginView" class="hidden">
-            <header class="my-8"> <button id="btnAdminLoginBack" class="text-blue-400 hover:text-blue-300">&larr; Back to Home</button> <h1 class="text-3xl font-bold text-center text-red-400 mt-4">Admin Login</h1> </header>
-            <main class="space-y-4 bg-gray-800 p-6 rounded-lg shadow-xl">
-                <div> <label class="block text-sm font-medium text-gray-300 mb-1">Username</label> <input type="text" id="adminUsername" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3" placeholder="admin"> </div>
-                <div> <label class="block text-sm font-medium text-gray-300 mb-1">Password</label> <input type="password" id="adminPassword" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3" placeholder="••••••••"> </div>
-                <button id="btnAdminLoginSubmit" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition-all"> Login </button>
-            </main>
-        </div>
-
-        <!-- VIEW: Admin Dashboard --><div id="adminDashboardView" class="hidden">
-            <header class="my-8 flex justify-between items-center">
-                <div> <h1 class="text-3xl font-bold text-red-400">Admin Dashboard</h1> <p class="text-sm text-gray-400">Udaya Public School</p> </div>
-                <div class="flex space-x-3"> <button id="btnAdminRefresh" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg text-sm transition-all self-start">Refresh Data</button> <button id="btnAdminLogout" class="bg-gray-700 hover:bg-gray-600 text-white font-medium py-2 px-4 rounded-lg text-sm transition-all self-start">Logout</button> </div>
-            </header>
-            <div class="mb-4 border-b border-gray-700"> <nav class="flex space-x-1 overflow-x-auto pb-2" aria-label="Tabs">
-                <button data-target="panel-students" class="admin-tab bg-blue-600 text-white px-4 py-3 rounded-t-lg font-medium text-sm flex-shrink-0">Students</button>
-                <button data-target="panel-stalls" class="admin-tab bg-gray-700 text-gray-300 px-4 py-3 rounded-t-lg font-medium text-sm flex-shrink-0">Stalls</button>
-                <button data-target="panel-classes" class="admin-tab bg-gray-700 text-gray-300 px-4 py-3 rounded-t-lg font-medium text-sm flex-shrink-0">Classes</button>
-                <button data-target="panel-reports" class="admin-tab bg-gray-700 text-gray-300 px-4 py-3 rounded-t-lg font-medium text-sm flex-shrink-0">Reports</button>
-                <button data-target="panel-event" class="admin-tab bg-gray-700 text-gray-300 px-4 py-3 rounded-t-lg font-medium text-sm flex-shrink-0">Event</button>
-                <!-- NEW ADMIN TAB -->
-                <button data-target="panel-admins" class="admin-tab bg-gray-700 text-gray-300 px-4 py-3 rounded-t-lg font-medium text-sm flex-shrink-0">Admins</button>
-            </nav> </div>
-            <main class="space-y-6">
-                <!-- Panel 1: Students -->
-                <div id="panel-students" class="admin-tab-panel space-y-6">
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-blue-300">Generate Student</h2> <div class="space-y-4"> <input type="text" id="adminStudentName" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3" placeholder="Student Name"> <select id="adminStudentClassSelect" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3"> <option value="">Select a Class</option> </select> <button id="btnAdminGenerateStudent" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition-all"> Generate Student QR </button> <div id="adminStudentQRContainer" class="mt-4"> </div> <button id="btnAdminRechargeStudent" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition-all mt-4"> Recharge / Refund Student (Scan QR) </button> </div> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-purple-300">Bulk Import Students</h2> <div class="space-y-4"> <div> <input type="file" id="adminStudentBulkUpload" accept=".csv" class="w-full text-sm text-gray-400 file:bg-purple-600 file:text-white file:rounded-lg file:border-0 file:py-2 file:px-4"> <p class="text-xs text-gray-400 mt-2">Format: Name,Class (no header)</p> </div> <button id="btnAdminBulkImport" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg"> Start Bulk Import </button> </div> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-yellow-300">Find Student by Name</h2> <div class="space-y-4"> <input type="text" id="adminSearchStudentName" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3" placeholder="Enter Full Student Name"> <button id="btnAdminSearchStudent" class="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition-all"> Search Student </button> <div id="adminSearchStudentQRContainer" class="mt-4 hidden"> </div> </div> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-yellow-300">Find Student QR by Class</h2> <div class="space-y-4"> <div> <label class="block text-sm font-medium text-gray-300 mb-1">Select Class</label> <select id="adminSearchClassSelect" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3"> <option value="">Select a Class</option> </select> </div> <div id="adminStudentListByClass" class="space-y-2 max-h-60 overflow-y-auto"> </div> <button id="btnDownloadAllPasses" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition-all mt-4 hidden"> Download All Passes for this Class </button> <div id="adminSearchQRContainer" class="mt-4 hidden"> </div> </div> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4">Current Students</h2> <div id="adminStudentList" class="space-y-2 max-h-60 overflow-y-auto"> </div> </section>
-                </div>
-                <!-- Panel 2: Stalls -->
-                <div id="panel-stalls" class="admin-tab-panel hidden space-y-6">
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl">
-                        <h2 class="text-2xl font-semibold mb-4 text-green-300">Generate Stall</h2>
-                        <div class="space-y-4">
-                            <input type="text" id="adminStallName" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3" placeholder="Stall Name">
-                            <select id="adminStallCategory" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3">
-                                <option value="general">General Stall</option>
-                                <option value="food">Food Stall</option>
-                                <option value="games">Games Stall</option>
-                                <option value="product">Product Stall</option>
-                            </select>
-                            <button id="btnAdminGenerateStall" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg"> Generate Stall QR </button>
-                            <div id="adminStallQRContainer" class="mt-4"> </div>
+            <!-- VIEW: Home -->
+            <div id="homeView" class="py-8 sm:py-16">
+                <div class="max-w-4xl mx-auto">
+                    <header class="text-center mb-10 sm:mb-14">
+                        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-semibold uppercase tracking-wider mb-4">
+                            Cashless Campus Event System
                         </div>
-                    </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-purple-300">Bulk Download Stall Passes</h2> <button id="btnDownloadAllStallPasses" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition-all hidden"> Download All Stall Passes </button> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-yellow-300">Find Stall QR</h2> <div class="space-y-4"> <input type="text" id="adminSearchStallName" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3" placeholder="Enter Full Stall Name"> <button id="btnAdminSearchStall" class="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg"> Search </button> <div id="adminSearchStallQRContainer" class="mt-4 hidden"> </div> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-green-300">Add Menu Item</h2> <div class="space-y-4"> <div><label class="block text-sm font-medium text-gray-300 mb-1">Select Stall</label><select id="adminStallSelect" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3"></select></div> <input type="text" id="adminItemName" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3" placeholder="Item Name"> <input type="number" id="adminItemPrice" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3" placeholder="Item Price"> <input type="number" id="adminItemStock" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3" placeholder="Initial Stock" min="0"> <button id="btnAdminAddMenuItem" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg">Add Item</button> </div> </section>
-                    <section> <h2 class="text-2xl font-semibold mb-4">Current Stalls & Menus</h2> <div id="adminStallMenuList" class="space-y-4"> </div> </section>
+                        <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight bg-gradient-to-r from-blue-400 via-cyan-300 to-emerald-400 bg-clip-text text-transparent mb-3">
+                            Smart QR Event Wallet
+                        </h1>
+                        <p class="text-lg text-gray-300">Udaya Public School - Annual Fest 2025-26</p>
+                    </header>
+
+                    <main class="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
+                        <button id="btnAdminLogin" class="group text-left bg-gray-900 hover:bg-gray-800/90 border border-gray-800 hover:border-red-500/60 p-6 sm:p-8 rounded-2xl shadow-xl transition-all duration-200 flex flex-col justify-between gap-6">
+                            <div class="w-12 h-12 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 text-2xl font-bold group-hover:scale-110 transition-transform">
+                                🛡️
+                            </div>
+                            <div>
+                                <span class="block text-xl font-bold text-white mb-1">Admin Login</span>
+                                <span class="block text-sm text-gray-400">Manage passes, recharges, reports & live stall alerts.</span>
+                            </div>
+                            <span class="inline-flex items-center text-sm font-semibold text-red-400 group-hover:translate-x-1 transition-transform">Open Control Panel &rarr;</span>
+                        </button>
+
+                        <button id="btnStallLogin" class="group text-left bg-gray-900 hover:bg-gray-800/90 border border-gray-800 hover:border-emerald-500/60 p-6 sm:p-8 rounded-2xl shadow-xl transition-all duration-200 flex flex-col justify-between gap-6">
+                            <div class="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 text-2xl font-bold group-hover:scale-110 transition-transform">
+                                🏪
+                            </div>
+                            <div>
+                                <span class="block text-xl font-bold text-white mb-1">Stall Login</span>
+                                <span class="block text-sm text-gray-400">Scan Stall QR to accept payments, check menu & message admin.</span>
+                            </div>
+                            <span class="inline-flex items-center text-sm font-semibold text-emerald-400 group-hover:translate-x-1 transition-transform">Scan Stall QR &rarr;</span>
+                        </button>
+
+                        <button id="btnStudentLogin" class="group text-left bg-gray-900 hover:bg-gray-800/90 border border-gray-800 hover:border-blue-500/60 p-6 sm:p-8 rounded-2xl shadow-xl transition-all duration-200 flex flex-col justify-between gap-6">
+                            <div class="w-12 h-12 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400 text-2xl font-bold group-hover:scale-110 transition-transform">
+                                🎓
+                            </div>
+                            <div>
+                                <span class="block text-xl font-bold text-white mb-1">Student Login</span>
+                                <span class="block text-sm text-gray-400">Scan Entry Pass to check balances, stalls, info & vote.</span>
+                            </div>
+                            <span class="inline-flex items-center text-sm font-semibold text-blue-400 group-hover:translate-x-1 transition-transform">Scan Student QR &rarr;</span>
+                        </button>
+                    </main>
                 </div>
-                <!-- Panel 3: Classes -->
-                <div id="panel-classes" class="admin-tab-panel hidden space-y-6">
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-purple-300">Add New Class</h2> <div class="space-y-4"> <input type="text" id="adminClassName" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3" placeholder="Class Name"> <button id="btnAdminAddClass" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg"> Add Class </button> </div> </section>
-                    <section> <h2 class="text-2xl font-semibold mb-4">Current Classes</h2> <div id="adminClassList" class="space-y-3"> </div> </section>
-                </div>
-                <!-- Panel 4: Reports -->
-                <div id="panel-reports" class="admin-tab-panel hidden space-y-6">
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl space-y-4"> <h2 class="text-2xl font-semibold mb-4 text-yellow-300">Event Financials</h2> <div class="flex justify-between bg-gray-700 p-4 rounded-lg"> <span>Total Recharged:</span> <span id="adminTotalRecharged" class="text-lg font-bold text-green-400">₹0.00</span> </div> <div class="flex justify-between bg-gray-700 p-4 rounded-lg"> <span>Total Sales:</span> <span id="adminTotalSales" class="text-lg font-bold text-red-400">₹0.00</span> </div> <div class="flex justify-between bg-gray-700 p-4 rounded-lg"> <span>Total Refunded:</span> <span id="adminTotalRefunded" class="text-lg font-bold text-yellow-400">₹0.00</span> </div> <div class="flex justify-between bg-gray-700 p-4 rounded-lg"> <span>Outstanding:</span> <span id="adminOutstandingBalance" class="text-lg font-bold text-blue-400">₹0.00</span> </div> <div class="grid grid-cols-2 gap-4"> <div class="bg-gray-700 p-4 rounded-lg text-center"> <span class="text-sm text-gray-400">Total Tx</span> <span id="adminTotalTransactions" class="text-2xl font-bold block">0</span> </div> <div class="bg-gray-700 p-4 rounded-lg text-center"> <span class="text-sm text-gray-400">Avg. Purchase</span> <span id="adminAvgPurchaseValue" class="text-2xl font-bold block">₹0.00</span> </div> </div> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h3 class="text-xl font-semibold mb-2">Sales per Stall</h3> <div id="adminStallSalesSummary" class="space-y-2 max-h-60 overflow-y-auto"> </div> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h3 class="text-xl font-semibold mb-2">Top-Selling Items</h3> <div id="adminTopItemsList" class="space-y-2 max-h-60 overflow-y-auto"> </div> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h3 class="text-xl font-semibold mb-2">Spending by Class</h3> <div id="adminClassSpendingSummary" class="space-y-2 max-h-60 overflow-y-auto"> </div> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-pink-300">Voting Results</h2> <div id="adminVotingResults" class="space-y-4"> <p class="text-gray-400">Loading...</p> </div> </section>
-                    <section class="flex justify-between items-center mb-4"> <h2 class="text-2xl font-semibold text-yellow-300">Transactions</h2> <button id="btnAdminRefreshReports" class="bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-4 rounded-lg text-sm">Refresh</button> </section>
-                    <section> <div id="adminTransactionList" class="space-y-3 max-h-96 overflow-y-auto"> </div> <button id="btnExportCSV" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg mt-4"> Export CSV </button> </section>
-                </div>
-                <!-- Panel 5: Event -->
-                <div id="panel-event" class="admin-tab-panel hidden space-y-6">
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-green-300">Global Config</h2> <div class="space-y-4"> <div><label class="block text-sm text-gray-300">School Name</label><input type="text" id="adminSchoolNameInput" class="w-full bg-gray-700 text-white rounded p-3"></div> <div><label class="block text-sm text-gray-300">School Address</label><input type="text" id="adminSchoolAddressInput" class="w-full bg-gray-700 text-white rounded p-3"></div> <div><label class="block text-sm text-gray-300">Event Name</label><input type="text" id="adminEventNameInput" class="w-full bg-gray-700 text-white rounded p-3"></div> <div><label class="block text-sm text-gray-300">Event Date</label><input type="text" id="adminEventDateInput" class="w-full bg-gray-700 text-white rounded p-3"></div> <button id="btnAdminSaveGlobalConfig" class="w-full bg-green-600 hover:bg-green-700 font-bold py-3 rounded">Save</button> </div> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-indigo-300">Event Info</h2> <div class="space-y-4"> <textarea id="adminEventInfoTextarea" rows="10" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3"></textarea> <button id="btnAdminSaveEventInfo" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg shadow-lg"> Save </button> </div> </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-pink-300">Manage Voting</h2> <div class="space-y-4 mb-6 p-4 bg-gray-700 rounded-lg"> <input type="text" id="adminVotingCategoryTitle" class="w-full bg-gray-600 text-white rounded p-3" placeholder="Category Title"> <textarea id="adminVotingCategoryOptions" rows="3" class="w-full bg-gray-600 text-white rounded p-3" placeholder="Options (one per line)"></textarea> <button id="btnAdminAddVotingCategory" class="w-full bg-pink-600 hover:bg-pink-700 font-bold py-3 rounded">Add Category</button> </div> <div id="adminVotingCategoriesList" class="space-y-3"></div> </section>
-                </div>
-                <!-- Panel 6: Admins (NEW) -->
-                <div id="panel-admins" class="admin-tab-panel hidden space-y-6">
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl">
-                        <h2 class="text-2xl font-semibold mb-4 text-red-300">Add Sub-Admin</h2>
-                        <div class="space-y-4">
-                            <div><label class="block text-sm text-gray-300">Username</label><input type="text" id="newAdminUsername" class="w-full bg-gray-700 text-white rounded p-3"></div>
-                            <div><label class="block text-sm text-gray-300">Password</label><input type="text" id="newAdminPassword" class="w-full bg-gray-700 text-white rounded p-3"></div>
-                            <button id="btnAddSubAdmin" class="w-full bg-red-600 hover:bg-red-700 font-bold py-3 rounded">Add Sub-Admin</button>
+            </div>
+
+            <!-- VIEW: Admin Login -->
+            <div id="adminLoginView" class="hidden py-8 sm:py-16">
+                <div class="max-w-md mx-auto">
+                    <header class="mb-6">
+                        <button id="btnAdminLoginBack" class="text-blue-400 hover:text-blue-300 text-sm font-medium">&larr; Back to Home</button>
+                        <h1 class="text-3xl font-bold text-center text-red-400 mt-4">Admin Login</h1>
+                    </header>
+                    <main class="space-y-4 bg-gray-900 border border-gray-800 p-6 sm:p-8 rounded-2xl shadow-2xl">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-300 mb-1.5">Username</label>
+                            <input type="text" id="adminUsername" class="w-full bg-gray-800 text-white border border-gray-700 focus:border-red-500 focus:outline-none rounded-xl p-3" placeholder="admin">
                         </div>
-                    </section>
-                    <section class="bg-gray-800 p-6 rounded-lg shadow-xl">
-                        <h2 class="text-2xl font-semibold mb-4 text-white">Existing Admins</h2>
-                        <div id="adminAccountsList" class="space-y-3"></div>
-                    </section>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-300 mb-1.5">Password</label>
+                            <input type="password" id="adminPassword" class="w-full bg-gray-800 text-white border border-gray-700 focus:border-red-500 focus:outline-none rounded-xl p-3" placeholder="••••••••">
+                        </div>
+                        <button id="btnAdminLoginSubmit" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-lg transition-all">Login</button>
+                    </main>
                 </div>
-            </main>
+            </div>
+
+            <!-- VIEW: Admin Dashboard -->
+            <div id="adminDashboardView" class="hidden">
+                <!-- Top Bar -->
+                <header class="mb-6 bg-gray-900 border border-gray-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
+                    <div>
+                        <h1 class="text-2xl sm:text-3xl font-bold text-red-400">Admin Dashboard</h1>
+                        <p class="text-sm text-gray-400">Udaya Public School</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <!-- Mobile-only Live Alerts Button -->
+                        <button id="btnMobileLiveAlertsToggle" class="lg:hidden inline-flex items-center gap-2 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/40 text-amber-300 font-semibold py-2 px-3.5 rounded-xl text-sm transition-all">
+                            <span>Live Stall Alerts</span>
+                            <span id="mobileLivePendingCount" class="bg-amber-500 text-black text-xs font-bold px-2 py-0.5 rounded-full">0</span>
+                        </button>
+                        <button id="btnAdminRefresh" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-xl text-sm transition-all">Refresh Data</button>
+                        <button id="btnAdminLogout" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white font-medium py-2 px-4 rounded-xl text-sm transition-all">Logout</button>
+                    </div>
+                </header>
+
+                <!-- Responsive 12-Col Layout: Main Tabs on Left (8/9 cols) + Persistent Live Stall Messages Panel on Right (4/3 cols) -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+                    <!-- RIGHT/TOP ON MOBILE: Live Stall Messages Panel (Always visible on desktop!) -->
+                    <aside id="adminLiveMessagesWrapper" class="hidden lg:block lg:col-span-4 xl:col-span-3 lg:order-2 lg:sticky lg:top-6">
+                        <div class="bg-gray-900 border border-gray-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
+                            <div class="p-4 bg-gradient-to-r from-gray-900 to-gray-800 border-b border-gray-800 flex items-center justify-between">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="relative flex h-3 w-3">
+                                        <span id="adminLivePulseDot" class="hidden animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                                        <span class="relative inline-flex rounded-full h-3 w-3 bg-red-500"></span>
+                                    </span>
+                                    <h2 class="text-base font-bold text-white">Live Stall Updates</h2>
+                                </div>
+                                <span id="adminLivePendingCount" class="bg-amber-500 text-black text-xs font-extrabold px-2.5 py-0.5 rounded-full">0</span>
+                            </div>
+
+                            <!-- Filter Tabs -->
+                            <div class="p-2.5 bg-gray-950/60 border-b border-gray-800 grid grid-cols-2 gap-2">
+                                <button id="btnFilterMsgPending" class="bg-amber-600 text-white text-xs font-semibold py-1.5 rounded-lg transition-all">Pending</button>
+                                <button id="btnFilterMsgAll" class="bg-gray-700 text-gray-300 hover:text-white text-xs font-semibold py-1.5 rounded-lg transition-all">All History</button>
+                            </div>
+
+                            <!-- Live Feed List -->
+                            <div id="adminLiveMessagesList" class="p-3.5 space-y-3 overflow-y-auto flex-1">
+                                <p class="text-gray-400 text-sm text-center py-6">Listening for stall updates...</p>
+                            </div>
+                        </div>
+                    </aside>
+
+                    <!-- LEFT/MAIN AREA: Admin Tabs & Panels -->
+                    <div class="lg:col-span-8 xl:col-span-9 lg:order-1 min-w-0">
+                        <div class="mb-5 border-b border-gray-800">
+                            <nav class="flex space-x-1.5 overflow-x-auto pb-2" aria-label="Tabs">
+                                <button data-target="panel-students" class="admin-tab bg-blue-600 text-white px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0 transition-all">Students</button>
+                                <button data-target="panel-stalls" class="admin-tab bg-gray-700 text-gray-300 px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0 transition-all">Stalls</button>
+                                <button data-target="panel-classes" class="admin-tab bg-gray-700 text-gray-300 px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0 transition-all">Classes</button>
+                                <button data-target="panel-reports" class="admin-tab bg-gray-700 text-gray-300 px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0 transition-all">Reports</button>
+                                <button data-target="panel-event" class="admin-tab bg-gray-700 text-gray-300 px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0 transition-all">Event</button>
+                                <button data-target="panel-admins" class="admin-tab bg-gray-700 text-gray-300 px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0 transition-all">Admins</button>
+                            </nav>
+                        </div>
+
+                        <main class="space-y-6">
+                            <!-- Panel 1: Students -->
+                            <div id="panel-students" class="admin-tab-panel space-y-6">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                        <h2 class="text-xl font-semibold mb-4 text-blue-300">Generate Student & Recharge</h2>
+                                        <div class="space-y-3.5">
+                                            <input type="text" id="adminStudentName" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3" placeholder="Student Name">
+                                            <select id="adminStudentClassSelect" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3">
+                                                <option value="">Select a Class</option>
+                                            </select>
+                                            <button id="btnAdminGenerateStudent" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all">Generate Student QR</button>
+                                            <div id="adminStudentQRContainer" class="mt-4"></div>
+                                            <button id="btnAdminRechargeStudent" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all mt-2">Recharge / Refund Student (Scan QR)</button>
+                                        </div>
+                                    </section>
+
+                                    <div class="space-y-6">
+                                        <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                            <h2 class="text-xl font-semibold mb-4 text-purple-300">Bulk Import Students</h2>
+                                            <div class="space-y-3.5">
+                                                <div>
+                                                    <input type="file" id="adminStudentBulkUpload" accept=".csv" class="w-full text-sm text-gray-400 file:bg-purple-600 file:text-white file:rounded-lg file:border-0 file:py-2 file:px-4 file:mr-3">
+                                                    <p class="text-xs text-gray-400 mt-2">Format: Name,Class (no header)</p>
+                                                </div>
+                                                <button id="btnAdminBulkImport" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg">Start Bulk Import</button>
+                                            </div>
+                                        </section>
+
+                                        <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                            <h2 class="text-xl font-semibold mb-4 text-yellow-300">Find Student by Name</h2>
+                                            <div class="space-y-3.5">
+                                                <input type="text" id="adminSearchStudentName" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3" placeholder="Enter Full Student Name">
+                                                <button id="btnAdminSearchStudent" class="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all">Search Student</button>
+                                                <div id="adminSearchStudentQRContainer" class="mt-4 hidden"></div>
+                                            </div>
+                                        </section>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                        <h2 class="text-xl font-semibold mb-4 text-yellow-300">Find Student QR by Class</h2>
+                                        <div class="space-y-4">
+                                            <div>
+                                                <label class="block text-sm font-medium text-gray-300 mb-1">Select Class</label>
+                                                <select id="adminSearchClassSelect" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3">
+                                                    <option value="">Select a Class</option>
+                                                </select>
+                                            </div>
+                                            <div id="adminStudentListByClass" class="space-y-2 max-h-60 overflow-y-auto"></div>
+                                            <button id="btnDownloadAllPasses" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all mt-2 hidden">Download All Passes for this Class</button>
+                                            <div id="adminSearchQRContainer" class="mt-4 hidden"></div>
+                                        </div>
+                                    </section>
+
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                        <h2 class="text-xl font-semibold mb-4 text-white">Current Students</h2>
+                                        <div id="adminStudentList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+                                    </section>
+                                </div>
+                            </div>
+
+                            <!-- Panel 2: Stalls -->
+                            <div id="panel-stalls" class="admin-tab-panel hidden space-y-6">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                        <h2 class="text-xl font-semibold mb-4 text-green-300">Generate Stall</h2>
+                                        <div class="space-y-3.5">
+                                            <input type="text" id="adminStallName" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3" placeholder="Stall Name">
+                                            <select id="adminStallCategory" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3">
+                                                <option value="general">General Stall</option>
+                                                <option value="food">Food Stall</option>
+                                                <option value="games">Games Stall</option>
+                                                <option value="product">Product Stall</option>
+                                            </select>
+                                            <button id="btnAdminGenerateStall" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg">Generate Stall QR</button>
+                                            <div id="adminStallQRContainer" class="mt-4"></div>
+                                        </div>
+                                    </section>
+
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                        <h2 class="text-xl font-semibold mb-4 text-green-300">Add Menu Item</h2>
+                                        <div class="space-y-3.5">
+                                            <div>
+                                                <label class="block text-sm font-medium text-gray-300 mb-1">Select Stall</label>
+                                                <select id="adminStallSelect" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3"></select>
+                                            </div>
+                                            <input type="text" id="adminItemName" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3" placeholder="Item Name">
+                                            <div class="grid grid-cols-2 gap-3">
+                                                <input type="number" id="adminItemPrice" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3" placeholder="Item Price (₹)">
+                                                <input type="number" id="adminItemStock" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3" placeholder="Initial Stock" min="0">
+                                            </div>
+                                            <button id="btnAdminAddMenuItem" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg">Add Item</button>
+                                        </div>
+                                    </section>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                        <h2 class="text-xl font-semibold mb-4 text-yellow-300">Find Stall QR</h2>
+                                        <div class="space-y-3.5">
+                                            <input type="text" id="adminSearchStallName" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3" placeholder="Enter Full Stall Name">
+                                            <button id="btnAdminSearchStall" class="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg">Search</button>
+                                            <div id="adminSearchStallQRContainer" class="mt-4 hidden"></div>
+                                        </div>
+                                    </section>
+
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl flex flex-col justify-between">
+                                        <div>
+                                            <h2 class="text-xl font-semibold mb-2 text-purple-300">Bulk Download Stall Passes</h2>
+                                            <p class="text-sm text-gray-400 mb-4">Download a printable A4 PDF containing QR passes for all registered stalls.</p>
+                                        </div>
+                                        <button id="btnDownloadAllStallPasses" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all hidden">Download All Stall Passes</button>
+                                    </section>
+                                </div>
+
+                                <section>
+                                    <h2 class="text-2xl font-semibold mb-4">Current Stalls & Menus</h2>
+                                    <div id="adminStallMenuList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+                                </section>
+                            </div>
+
+                            <!-- Panel 3: Classes -->
+                            <div id="panel-classes" class="admin-tab-panel hidden">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl h-fit">
+                                        <h2 class="text-xl font-semibold mb-4 text-purple-300">Add New Class</h2>
+                                        <div class="space-y-4">
+                                            <input type="text" id="adminClassName" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3" placeholder="Class Name (e.g., 10-A)">
+                                            <button id="btnAdminAddClass" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg">Add Class</button>
+                                        </div>
+                                    </section>
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                        <h2 class="text-xl font-semibold mb-4">Current Classes</h2>
+                                        <div id="adminClassList" class="space-y-2.5 max-h-96 overflow-y-auto"></div>
+                                    </section>
+                                </div>
+                            </div>
+
+                            <!-- Panel 4: Reports -->
+                            <div id="panel-reports" class="admin-tab-panel hidden space-y-6">
+                                <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                    <h2 class="text-xl font-semibold mb-4 text-yellow-300">Event Financials</h2>
+                                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+                                        <div class="bg-gray-800/80 border border-gray-700/60 p-4 rounded-xl">
+                                            <span class="text-xs text-gray-400 block">Total Recharged</span>
+                                            <span id="adminTotalRecharged" class="text-xl font-bold text-green-400 mt-1 block">₹0.00</span>
+                                        </div>
+                                        <div class="bg-gray-800/80 border border-gray-700/60 p-4 rounded-xl">
+                                            <span class="text-xs text-gray-400 block">Total Sales</span>
+                                            <span id="adminTotalSales" class="text-xl font-bold text-red-400 mt-1 block">₹0.00</span>
+                                        </div>
+                                        <div class="bg-gray-800/80 border border-gray-700/60 p-4 rounded-xl">
+                                            <span class="text-xs text-gray-400 block">Total Refunded</span>
+                                            <span id="adminTotalRefunded" class="text-xl font-bold text-yellow-400 mt-1 block">₹0.00</span>
+                                        </div>
+                                        <div class="bg-gray-800/80 border border-gray-700/60 p-4 rounded-xl">
+                                            <span class="text-xs text-gray-400 block">Outstanding</span>
+                                            <span id="adminOutstandingBalance" class="text-xl font-bold text-blue-400 mt-1 block">₹0.00</span>
+                                        </div>
+                                        <div class="bg-gray-800/80 border border-gray-700/60 p-4 rounded-xl">
+                                            <span class="text-xs text-gray-400 block">Total Tx</span>
+                                            <span id="adminTotalTransactions" class="text-xl font-bold text-white mt-1 block">0</span>
+                                        </div>
+                                        <div class="bg-gray-800/80 border border-gray-700/60 p-4 rounded-xl">
+                                            <span class="text-xs text-gray-400 block">Avg. Purchase</span>
+                                            <span id="adminAvgPurchaseValue" class="text-xl font-bold text-cyan-300 mt-1 block">₹0.00</span>
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                                    <section class="bg-gray-900 border border-gray-800 p-5 rounded-2xl shadow-xl">
+                                        <h3 class="text-lg font-semibold mb-3 text-blue-300">Sales per Stall</h3>
+                                        <div id="adminStallSalesSummary" class="space-y-2 max-h-60 overflow-y-auto"></div>
+                                    </section>
+                                    <section class="bg-gray-900 border border-gray-800 p-5 rounded-2xl shadow-xl">
+                                        <h3 class="text-lg font-semibold mb-3 text-emerald-300">Top-Selling Items</h3>
+                                        <div id="adminTopItemsList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+                                    </section>
+                                    <section class="bg-gray-900 border border-gray-800 p-5 rounded-2xl shadow-xl">
+                                        <h3 class="text-lg font-semibold mb-3 text-purple-300">Spending by Class</h3>
+                                        <div id="adminClassSpendingSummary" class="space-y-2 max-h-60 overflow-y-auto"></div>
+                                    </section>
+                                </div>
+
+                                <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                        <h2 class="text-xl font-semibold mb-4 text-pink-300">Voting Results</h2>
+                                        <div id="adminVotingResults" class="space-y-4">
+                                            <p class="text-gray-400">Loading...</p>
+                                        </div>
+                                    </section>
+
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                        <div class="flex justify-between items-center mb-4">
+                                            <h2 class="text-xl font-semibold text-yellow-300">Transactions</h2>
+                                            <button id="btnAdminRefreshReports" class="bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-1.5 px-3.5 rounded-lg text-xs">Refresh</button>
+                                        </div>
+                                        <div id="adminTransactionList" class="space-y-2.5 max-h-96 overflow-y-auto pr-1"></div>
+                                        <button id="btnExportCSV" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg mt-4">Export CSV</button>
+                                    </section>
+                                </div>
+                            </div>
+
+                            <!-- Panel 5: Event -->
+                            <div id="panel-event" class="admin-tab-panel hidden">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <div class="space-y-6">
+                                        <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                            <h2 class="text-xl font-semibold mb-4 text-green-300">Global Config</h2>
+                                            <div class="space-y-3.5">
+                                                <div><label class="block text-xs text-gray-400 mb-1">School Name</label><input type="text" id="adminSchoolNameInput" class="w-full bg-gray-800 border border-gray-700 text-white rounded-xl p-3"></div>
+                                                <div><label class="block text-xs text-gray-400 mb-1">School Address</label><input type="text" id="adminSchoolAddressInput" class="w-full bg-gray-800 border border-gray-700 text-white rounded-xl p-3"></div>
+                                                <div><label class="block text-xs text-gray-400 mb-1">Event Name</label><input type="text" id="adminEventNameInput" class="w-full bg-gray-800 border border-gray-700 text-white rounded-xl p-3"></div>
+                                                <div><label class="block text-xs text-gray-400 mb-1">Event Date</label><input type="text" id="adminEventDateInput" class="w-full bg-gray-800 border border-gray-700 text-white rounded-xl p-3"></div>
+                                                <button id="btnAdminSaveGlobalConfig" class="w-full bg-green-600 hover:bg-green-700 font-bold py-3 rounded-xl">Save Config</button>
+                                            </div>
+                                        </section>
+
+                                        <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                            <h2 class="text-xl font-semibold mb-4 text-indigo-300">Event Info</h2>
+                                            <div class="space-y-3.5">
+                                                <textarea id="adminEventInfoTextarea" rows="8" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3"></textarea>
+                                                <button id="btnAdminSaveEventInfo" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg">Save Info</button>
+                                            </div>
+                                        </section>
+                                    </div>
+
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl h-fit">
+                                        <h2 class="text-xl font-semibold mb-4 text-pink-300">Manage Voting</h2>
+                                        <div class="space-y-3.5 mb-6 p-4 bg-gray-800/70 border border-gray-700 rounded-xl">
+                                            <input type="text" id="adminVotingCategoryTitle" class="w-full bg-gray-900 border border-gray-700 text-white rounded-xl p-3" placeholder="Category Title">
+                                            <textarea id="adminVotingCategoryOptions" rows="3" class="w-full bg-gray-900 border border-gray-700 text-white rounded-xl p-3" placeholder="Options (one per line)"></textarea>
+                                            <button id="btnAdminAddVotingCategory" class="w-full bg-pink-600 hover:bg-pink-700 font-bold py-3 rounded-xl">Add Category</button>
+                                        </div>
+                                        <div id="adminVotingCategoriesList" class="space-y-3"></div>
+                                    </section>
+                                </div>
+                            </div>
+
+                            <!-- Panel 6: Admins -->
+                            <div id="panel-admins" class="admin-tab-panel hidden">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl h-fit">
+                                        <h2 class="text-xl font-semibold mb-4 text-red-300">Add Sub-Admin</h2>
+                                        <div class="space-y-3.5">
+                                            <div><label class="block text-xs text-gray-400 mb-1">Username</label><input type="text" id="newAdminUsername" class="w-full bg-gray-800 border border-gray-700 text-white rounded-xl p-3"></div>
+                                            <div><label class="block text-xs text-gray-400 mb-1">Password</label><input type="text" id="newAdminPassword" class="w-full bg-gray-800 border border-gray-700 text-white rounded-xl p-3"></div>
+                                            <button id="btnAddSubAdmin" class="w-full bg-red-600 hover:bg-red-700 font-bold py-3 rounded-xl">Add Sub-Admin</button>
+                                        </div>
+                                    </section>
+                                    <section class="bg-gray-900 border border-gray-800 p-5 sm:p-6 rounded-2xl shadow-xl">
+                                        <h2 class="text-xl font-semibold mb-4 text-white">Existing Admins</h2>
+                                        <div id="adminAccountsList" class="space-y-3"></div>
+                                    </section>
+                                </div>
+                            </div>
+                        </main>
+                    </div>
+                </div>
+            </div>
+
+            <!-- VIEW: Scanner -->
+            <div id="scannerView" class="hidden py-6">
+                <div class="max-w-lg mx-auto bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-2xl">
+                    <header class="mb-6">
+                        <h1 id="scannerTitle" class="text-2xl sm:text-3xl font-bold text-center text-yellow-300">Scan QR Code</h1>
+                    </header>
+                    <main class="space-y-5">
+                        <div id="qr-reader" class="w-full rounded-xl overflow-hidden border-4 border-gray-700"></div>
+                        <button id="btnCancelScan" class="w-full bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 px-4 rounded-xl shadow-lg">Cancel</button>
+                    </main>
+                </div>
+            </div>
+
+            <!-- VIEW: Student Dashboard -->
+            <div id="studentDashboardView" class="hidden">
+                <header class="mb-6 bg-gray-900 border border-gray-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+                        <div>
+                            <button id="btnStudentBack" class="text-blue-400 hover:text-blue-300 text-xs font-medium mb-1 block">&larr; Logout</button>
+                            <h1 class="text-2xl sm:text-3xl font-bold text-blue-400">Welcome, <span id="studentName"></span></h1>
+                            <p id="studentIdDisplay" class="text-xs text-gray-400 mt-0.5"></p>
+                        </div>
+                        <div class="flex space-x-2.5">
+                            <button id="btnStudentRefresh" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-xl text-sm">Refresh</button>
+                            <button id="btnStudentLogout" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white font-medium py-2 px-4 rounded-xl text-sm">Logout</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+                        <div class="md:col-span-5 bg-gradient-to-br from-emerald-950/80 to-gray-900 border border-emerald-500/30 p-5 rounded-xl flex flex-col justify-center">
+                            <p class="text-sm text-gray-300">Main Balance</p>
+                            <p id="studentBalanceMain" class="text-4xl sm:text-5xl font-extrabold text-green-400 mt-1">₹0.00</p>
+                        </div>
+                        <div class="md:col-span-7 grid grid-cols-3 gap-3 text-center">
+                            <div class="bg-gray-800/80 border border-gray-700 p-4 rounded-xl flex flex-col justify-center">
+                                <p class="text-xs text-gray-400 uppercase tracking-wide">Food</p>
+                                <p id="studentBalanceFood" class="text-lg sm:text-2xl font-bold text-orange-400 mt-1">₹0.00</p>
+                            </div>
+                            <div class="bg-gray-800/80 border border-gray-700 p-4 rounded-xl flex flex-col justify-center">
+                                <p class="text-xs text-gray-400 uppercase tracking-wide">Games</p>
+                                <p id="studentBalanceGames" class="text-lg sm:text-2xl font-bold text-purple-400 mt-1">₹0.00</p>
+                            </div>
+                            <div class="bg-gray-800/80 border border-gray-700 p-4 rounded-xl flex flex-col justify-center">
+                                <p class="text-xs text-gray-400 uppercase tracking-wide">Prod</p>
+                                <p id="studentBalanceProduct" class="text-lg sm:text-2xl font-bold text-teal-400 mt-1">₹0.00</p>
+                            </div>
+                        </div>
+                    </div>
+                </header>
+
+                <div class="mb-5 border-b border-gray-800">
+                    <nav class="flex space-x-1.5 overflow-x-auto pb-2">
+                        <button data-target="student-panel-wallet" class="student-tab bg-blue-600 text-white px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0">Wallet</button>
+                        <button data-target="student-panel-stalls" class="student-tab bg-gray-700 text-gray-300 px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0">Stalls</button>
+                        <button data-target="student-panel-event" class="student-tab bg-gray-700 text-gray-300 px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0">Info</button>
+                        <button data-target="student-panel-voting" class="student-tab bg-gray-700 text-gray-300 px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0">Vote</button>
+                    </nav>
+                </div>
+
+                <main class="space-y-6">
+                    <div id="student-panel-wallet" class="student-tab-panel grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                        <section class="lg:col-span-5 bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl space-y-4">
+                            <h2 class="text-xl font-semibold text-blue-300 text-center">My Entry Pass</h2>
+                            <div id="student-printable-pass" class="printable-area bg-white text-black p-6 rounded-xl shadow-lg max-w-xs mx-auto border-4 border-blue-600">
+                                <div class="text-center border-b pb-4 border-gray-300">
+                                    <h3 class="text-xl font-bold text-gray-800">Udaya Public School</h3>
+                                    <p class="text-xs text-gray-600">Mahadev Jharkhandi, Kunraghat, Gorakhpur</p>
+                                </div>
+                                <div class="my-4 text-center">
+                                    <p class="text-sm font-medium text-gray-700">ANNUAL FEST 2025-26</p>
+                                    <p class="text-2xl font-bold text-blue-600">ENTRY PASS</p>
+                                    <p class="text-sm font-semibold text-gray-700">Date: 1-FEB-2026</p>
+                                </div>
+                                <div class="my-4 text-center">
+                                    <p id="studentPassName" class="text-lg font-bold text-black"></p>
+                                    <p class="text-base text-gray-700">Class: <span id="studentPassClass"></span></p>
+                                </div>
+                                <div id="studentPassQR" class="flex justify-center p-4 bg-white rounded-lg"></div>
+                            </div>
+                            <div class="flex space-x-2 mt-4 max-w-xs mx-auto print-hide">
+                                <button id="btnStudentPrintPass" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl">Print</button>
+                                <button id="btnStudentDownloadQR" class="w-full bg-gray-700 hover:bg-gray-600 text-white font-bold py-2.5 px-4 rounded-xl">Download</button>
+                            </div>
+                        </section>
+
+                        <section class="lg:col-span-7 bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl">
+                            <h2 class="text-xl font-semibold mb-4">Transactions</h2>
+                            <div id="studentTransactionList" class="space-y-3 max-h-[32rem] overflow-y-auto pr-1"></div>
+                        </section>
+                    </div>
+
+                    <div id="student-panel-stalls" class="student-tab-panel hidden">
+                        <h2 class="text-2xl font-semibold mb-4">Stalls & Prices</h2>
+                        <div id="studentStallList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></div>
+                    </div>
+
+                    <div id="student-panel-event" class="student-tab-panel hidden">
+                        <section class="bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl max-w-3xl">
+                            <h2 class="text-2xl font-semibold mb-4 text-indigo-300">Event Information</h2>
+                            <div id="studentEventInfo" class="text-gray-200 leading-relaxed event-info-content"></div>
+                        </section>
+                    </div>
+
+                    <div id="student-panel-voting" class="student-tab-panel hidden">
+                        <section class="bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl">
+                            <h2 class="text-2xl font-semibold mb-4 text-pink-300">Vote</h2>
+                            <div id="votingCategoriesList" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
+                        </section>
+                    </div>
+                </main>
+            </div>
+
+            <!-- VIEW: Stall Dashboard -->
+            <div id="stallDashboardView" class="hidden">
+                <header class="mb-6 bg-gray-900 border border-gray-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <button id="btnStallBack" class="text-blue-400 hover:text-blue-300 text-xs font-medium mb-1 block">&larr; Logout</button>
+                            <h1 class="text-2xl sm:text-3xl font-bold text-green-400"><span id="stallName"></span></h1>
+                        </div>
+                        <div class="flex items-center gap-4">
+                            <div class="text-right hidden sm:block bg-gray-800/80 border border-gray-700 px-4 py-2 rounded-xl">
+                                <p class="text-xs text-gray-400">Total Sales</p>
+                                <p class="text-2xl font-extrabold text-white" id="stallTotalSalesDesktopSync">₹0.00</p>
+                            </div>
+                            <div class="flex space-x-2.5">
+                                <button id="btnStallRefresh" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-xl text-sm">Refresh</button>
+                                <button id="btnStallLogout" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-white font-medium py-2 px-4 rounded-xl text-sm">Logout</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-4 border-t border-gray-800 flex items-baseline justify-between">
+                        <p class="text-sm text-gray-300">Total Stall Sales:</p>
+                        <p id="stallTotalSales" class="text-3xl sm:text-4xl font-extrabold text-white">₹0.00</p>
+                    </div>
+                </header>
+
+                <div class="mb-5 border-b border-gray-800">
+                    <nav class="flex space-x-1.5 overflow-x-auto pb-2">
+                        <button data-target="stall-panel-sales" class="stall-tab bg-blue-600 text-white px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0">Sales</button>
+                        <button data-target="stall-panel-menu" class="stall-tab bg-gray-700 text-gray-300 px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0">Menu</button>
+                        <button data-target="stall-panel-messages" class="stall-tab bg-gray-700 text-gray-300 px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0">Report / Message Admin</button>
+                        <button data-target="stall-panel-event" class="stall-tab bg-gray-700 text-gray-300 px-4 py-2.5 rounded-xl font-medium text-sm flex-shrink-0">Info</button>
+                    </nav>
+                </div>
+
+                <main class="space-y-6">
+                    <!-- Stall Panel 1: Sales -->
+                    <div id="stall-panel-sales" class="stall-tab-panel grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                        <section class="lg:col-span-5 bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl flex flex-col justify-center items-center text-center space-y-4">
+                            <div class="w-16 h-16 rounded-2xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-3xl">📷</div>
+                            <div>
+                                <h2 class="text-xl font-bold text-white">Accept Payment</h2>
+                                <p class="text-sm text-gray-400 mt-1">Scan a student's Entry Pass QR code to create an order.</p>
+                            </div>
+                            <button id="btnStallScanToPay" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-5 px-6 rounded-xl shadow-lg text-xl transition-all">Scan Student QR</button>
+                        </section>
+
+                        <section class="lg:col-span-7 bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl">
+                            <h2 class="text-xl font-semibold mb-4">Sales History</h2>
+                            <div id="stallSaleList" class="space-y-2.5 max-h-[28rem] overflow-y-auto pr-1"></div>
+                        </section>
+                    </div>
+
+                    <!-- Stall Panel 2: Menu -->
+                    <div id="stall-panel-menu" class="stall-tab-panel hidden">
+                        <section class="bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl max-w-3xl">
+                            <h2 class="text-xl font-semibold mb-4">My Menu</h2>
+                            <div id="stallMenuList" class="space-y-2.5"></div>
+                        </section>
+                    </div>
+
+                    <!-- NEW Stall Panel 3: Report / Message Admin -->
+                    <div id="stall-panel-messages" class="stall-tab-panel hidden grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                        <section class="lg:col-span-5 bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl space-y-4">
+                            <div>
+                                <h2 class="text-xl font-bold text-amber-300">Report to Admin</h2>
+                                <p class="text-xs text-gray-400 mt-1">Messages appear live on the Admin dashboard immediately.</p>
+                            </div>
+
+                            <!-- Quick Templates -->
+                            <div class="space-y-1.5">
+                                <p class="text-xs font-medium text-gray-400">Quick Select:</p>
+                                <div class="flex flex-wrap gap-2">
+                                    <button type="button" class="btn-quick-msg text-xs bg-gray-800 hover:bg-amber-600/30 border border-gray-700 text-gray-200 px-3 py-1.5 rounded-lg transition-all" data-priority="low_stock" data-msg="Item stock is running low, need refill / stock update.">Low Stock</button>
+                                    <button type="button" class="btn-quick-msg text-xs bg-gray-800 hover:bg-red-600/30 border border-gray-700 text-gray-200 px-3 py-1.5 rounded-lg transition-all" data-priority="urgent" data-msg="Urgent help needed at our stall!">Urgent Help</button>
+                                    <button type="button" class="btn-quick-msg text-xs bg-gray-800 hover:bg-blue-600/30 border border-gray-700 text-gray-200 px-3 py-1.5 rounded-lg transition-all" data-priority="normal" data-msg="Facing QR scanner / network issue at stall.">Tech Issue</button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-medium text-gray-300 mb-1">Update Type</label>
+                                <select id="stallMessagePriority" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3 text-sm">
+                                    <option value="normal">Normal Update</option>
+                                    <option value="low_stock">Low Stock Alert</option>
+                                    <option value="urgent">Urgent / Need Help</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-medium text-gray-300 mb-1">Message</label>
+                                <textarea id="stallMessageInput" rows="4" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3 text-sm focus:border-amber-500 focus:outline-none" placeholder="Write stall update, stock request, or issue..."></textarea>
+                            </div>
+
+                            <button id="btnStallSendMessage" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all">Send Live Update to Admin</button>
+                        </section>
+
+                        <section class="lg:col-span-7 bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl">
+                            <h2 class="text-xl font-semibold mb-4 text-white">My Sent Updates (Live Status)</h2>
+                            <div id="stallSentMessagesList" class="space-y-3 max-h-[28rem] overflow-y-auto pr-1">
+                                <p class="text-gray-400 text-sm">Loading...</p>
+                            </div>
+                        </section>
+                    </div>
+
+                    <!-- Stall Panel 4: Event Info -->
+                    <div id="stall-panel-event" class="stall-tab-panel hidden">
+                        <section class="bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl max-w-3xl">
+                            <h2 class="text-xl font-semibold mb-4 text-indigo-300">Event Info</h2>
+                            <div id="stallEventInfo" class="text-gray-200 leading-relaxed event-info-content"></div>
+                        </section>
+                    </div>
+                </main>
+            </div>
+
+            <!-- VIEW: Stall Payment -->
+            <div id="stallPaymentView" class="hidden py-4">
+                <div class="max-w-3xl mx-auto">
+                    <header class="mb-6">
+                        <h1 class="text-3xl font-bold text-center text-blue-400">Payment</h1>
+                    </header>
+                    <main class="space-y-6">
+                        <div id="stall-qr-reader-container" class="max-w-md mx-auto bg-gray-900 border border-gray-800 p-5 rounded-2xl">
+                            <p class="text-center text-lg text-yellow-300 mb-4">Scanning Student QR...</p>
+                            <div id="stall-qr-reader" class="w-full rounded-xl overflow-hidden border-4 border-gray-700"></div>
+                        </div>
+
+                        <div id="stallPaymentDetails" class="hidden grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                            <div class="md:col-span-7 space-y-5">
+                                <section class="bg-gray-900 border border-gray-800 p-5 rounded-2xl shadow-xl">
+                                    <h2 class="text-sm uppercase tracking-wide text-gray-400 mb-1">Student</h2>
+                                    <div class="flex flex-wrap justify-between items-center gap-2">
+                                        <span id="stallPaymentStudentName" class="text-xl font-bold text-white"></span>
+                                        <span id="stallPaymentStudentBalance" class="text-sm font-bold text-green-400"></span>
+                                    </div>
+                                </section>
+                                <section class="bg-gray-900 border border-gray-800 p-5 rounded-2xl shadow-xl">
+                                    <h2 class="text-lg font-semibold mb-4">Select Items</h2>
+                                    <div id="stallCart" class="space-y-3"></div>
+                                </section>
+                            </div>
+
+                            <div class="md:col-span-5 bg-gray-900 border border-gray-800 p-6 rounded-2xl shadow-xl text-center space-y-5 md:sticky md:top-6">
+                                <div>
+                                    <p class="text-sm text-gray-400 uppercase tracking-wide">Total Amount</p>
+                                    <p id="stallCartTotal" class="text-5xl font-extrabold text-green-400 mt-2">₹0.00</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="max-w-md mx-auto space-y-3">
+                            <button id="btnStallConfirmPayment" class="hidden w-full bg-green-600 hover:bg-green-700 text-white font-bold py-4 px-6 rounded-xl shadow-lg text-lg transition-all">Confirm Payment</button>
+                            <button id="btnStallPaymentCancel" class="w-full bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all">Cancel</button>
+                        </div>
+                    </main>
+                </div>
+            </div>
+
+            <!-- VIEW: Admin Recharge -->
+            <div id="adminRechargeView" class="hidden py-4">
+                <div class="max-w-lg mx-auto">
+                    <header class="mb-6">
+                        <h1 class="text-3xl font-bold text-center text-green-400">Recharge / Cash Out</h1>
+                    </header>
+                    <main class="space-y-6">
+                        <div id="admin-recharge-qr-reader-container" class="bg-gray-900 border border-gray-800 p-5 rounded-2xl">
+                            <p class="text-center text-lg text-yellow-300 mb-4">Scanning Student QR...</p>
+                            <div id="admin-recharge-qr-reader" class="w-full rounded-xl overflow-hidden border-4 border-gray-700"></div>
+                        </div>
+
+                        <div id="adminRechargeDetails" class="hidden space-y-5">
+                            <section class="bg-gray-900 border border-gray-800 p-5 rounded-2xl shadow-xl">
+                                <h2 class="text-sm uppercase tracking-wide text-gray-400 mb-2">Student</h2>
+                                <div class="flex justify-between items-center gap-3">
+                                    <span id="adminRechargeStudentName" class="text-xl font-bold"></span>
+                                    <span id="adminRechargeStudentBalance" class="text-xs font-bold text-green-400 break-words w-1/2 text-right"></span>
+                                </div>
+                            </section>
+                            <section class="bg-gray-900 border border-gray-800 p-5 rounded-2xl shadow-xl space-y-4">
+                                <h2 class="text-lg font-semibold">Amount & Wallet</h2>
+                                <input type="number" id="adminRechargeAmount" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3.5 text-2xl font-bold" placeholder="500">
+                                <select id="adminRechargeType" class="w-full bg-gray-800 text-white border border-gray-700 rounded-xl p-3">
+                                    <option value="balance">Main Wallet (Any Stall)</option>
+                                    <option value="balance_food">Food Wallet Only</option>
+                                    <option value="balance_games">Games Wallet Only</option>
+                                    <option value="balance_product">Product Wallet Only</option>
+                                </select>
+                            </section>
+                        </div>
+
+                        <div class="space-y-3">
+                            <button id="btnAdminConfirmRecharge" class="hidden w-full bg-green-600 hover:bg-green-700 text-white font-bold py-4 px-6 rounded-xl shadow-lg text-lg transition-all">Recharge</button>
+                            <button id="btnAdminConfirmCashOut" class="hidden w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 px-6 rounded-xl shadow-lg text-lg transition-all">Cash Out</button>
+                            <button id="btnAdminRechargeCancel" class="w-full bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all">Cancel</button>
+                        </div>
+                    </main>
+                </div>
+            </div>
+
         </div>
-
-        <!-- VIEW: Scanner --><div id="scannerView" class="hidden"> <header class="my-8"> <h1 id="scannerTitle" class="text-3xl font-bold text-center text-yellow-300">Scan QR Code</h1> </header> <main class="space-y-4"> <div id="qr-reader" class="w-full rounded-lg overflow-hidden border-4 border-gray-700"></div> <button id="btnCancelScan" class="w-full bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 px-4 rounded-lg shadow-lg"> Cancel </button> </main> </div>
-
-        <!-- VIEW: Student Dashboard --><div id="studentDashboardView" class="hidden"> <header class="my-8"> <button id="btnStudentBack" class="text-blue-400 hover:text-blue-300 mb-4">&larr; Logout</button> <div class="flex justify-between items-start"> <div> <h1 class="text-3xl font-bold text-blue-400">Welcome, <span id="studentName"></span></h1> <p class="text-sm text-gray-400">Udaya Public School</p> </div> <div class="flex space-x-3"> <button id="btnStudentRefresh" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded text-sm">Refresh</button> <button id="btnStudentLogout" class="bg-gray-700 hover:bg-gray-600 text-white font-medium py-2 px-4 rounded text-sm">Logout</button> </div> </div> <div class="mt-4"> <p id="studentIdDisplay" class="text-sm text-gray-400"></p> <p class="text-lg text-gray-300 mt-4">Main Balance:</p> <p id="studentBalanceMain" class="text-5xl font-extrabold text-green-400">₹0.00</p> <div class="grid grid-cols-3 gap-2 mt-4 text-center"> <div class="bg-gray-800 p-2 rounded"> <p class="text-xs text-gray-400">Food</p> <p id="studentBalanceFood" class="text-lg font-bold text-orange-400">₹0.00</p> </div> <div class="bg-gray-800 p-2 rounded"> <p class="text-xs text-gray-400">Games</p> <p id="studentBalanceGames" class="text-lg font-bold text-purple-400">₹0.00</p> </div> <div class="bg-gray-800 p-2 rounded"> <p class="text-xs text-gray-400">Prod</p> <p id="studentBalanceProduct" class="text-lg font-bold text-teal-400">₹0.00</p> </div> </div> </div> </header> <div class="mb-4 border-b border-gray-700"> <nav class="flex space-x-1 overflow-x-auto pb-2"> <button data-target="student-panel-wallet" class="student-tab bg-blue-600 text-white px-4 py-3 rounded-t-lg font-medium text-sm flex-shrink-0">Wallet</button> <button data-target="student-panel-stalls" class="student-tab bg-gray-700 text-gray-300 px-4 py-3 rounded-t-lg font-medium text-sm flex-shrink-0">Stalls</button> <button data-target="student-panel-event" class="student-tab bg-gray-700 text-gray-300 px-4 py-3 rounded-t-lg font-medium text-sm flex-shrink-0">Info</button> <button data-target="student-panel-voting" class="student-tab bg-gray-700 text-gray-300 px-4 py-3 rounded-t-lg font-medium text-sm flex-shrink-0">Vote</button> </nav> </div> <main class="space-y-8"> <div id="student-panel-wallet" class="student-tab-panel space-y-8"> <section class="bg-gray-800 p-6 rounded-lg shadow-xl space-y-4"> <h2 class="text-2xl font-semibold mb-4 text-blue-300">My Entry Pass</h2> <div id="student-printable-pass" class="printable-area bg-white text-black p-6 rounded-lg shadow-lg max-w-xs mx-auto border-4 border-blue-600"> <div class="text-center border-b pb-4 border-gray-300"> <h3 class="text-xl font-bold text-gray-800">Udaya Public School</h3> </div> <div class="my-4 text-center"> <p class="text-2xl font-bold text-blue-600">ENTRY PASS</p> </div> <div class="my-4 text-center"> <p id="studentPassName" class="text-lg font-bold text-black"></p> <p class="text-base text-gray-700">Class: <span id="studentPassClass"></span></p> </div> <div id="studentPassQR" class="flex justify-center p-4 bg-white rounded-lg"> </div> </div> <div class="flex space-x-2 mt-4 max-w-xs mx-auto print-hide"> <button id="btnStudentPrintPass" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg">Print</button> <button id="btnStudentDownloadQR" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg">Download</button> </div> </section> <section> <h2 class="text-2xl font-semibold mb-4">Transactions</h2> <div id="studentTransactionList" class="space-y-3 max-h-96 overflow-y-auto"> </div> </section> </div> <div id="student-panel-stalls" class="student-tab-panel hidden space-y-8"> <section> <h2 class="text-2xl font-semibold mb-4">Stalls & Prices</h2> <div id="studentStallList" class="space-y-4"> </div> </section> </div> <div id="student-panel-event" class="student-tab-panel hidden space-y-8"> <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-indigo-300">Event Information</h2> <div id="studentEventInfo" class="text-gray-200 leading-relaxed event-info-content"> </div> </section> </div> <div id="student-panel-voting" class="student-tab-panel hidden space-y-8"> <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-pink-300">Vote</h2> <div id="votingCategoriesList" class="space-y-6"> </div> </section> </div> </main> </div>
-
-        <!-- VIEW: Stall Dashboard --><div id="stallDashboardView" class="hidden"> <header class="my-8"> <button id="btnStallBack" class="text-blue-400 hover:text-blue-300 mb-4">&larr; Logout</button> <div class="flex justify-between items-start"> <div> <h1 class="text-3xl font-bold text-green-400"><span id="stallName"></span></h1> </div> <div class="flex space-x-3"> <button id="btnStallRefresh" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded text-sm">Refresh</button> <button id="btnStallLogout" class="bg-gray-700 hover:bg-gray-600 text-white font-medium py-2 px-4 rounded text-sm">Logout</button> </div> </div> <div class="mt-4"> <p class="text-lg text-gray-300">Sales:</p> <p id="stallTotalSales" class="text-5xl font-extrabold text-white">₹0.00</p> </div> </header> <div class="mb-4 border-b border-gray-700"> <nav class="flex space-x-1"> <button data-target="stall-panel-sales" class="stall-tab bg-blue-600 text-white px-4 py-3 rounded-t-lg font-medium text-sm">Sales</button> <button data-target="stall-panel-menu" class="stall-tab bg-gray-700 text-gray-300 px-4 py-3 rounded-t-lg font-medium text-sm">Menu</button> <button data-target="stall-panel-event" class="stall-tab bg-gray-700 text-gray-300 px-4 py-3 rounded-t-lg font-medium text-sm">Info</button> </nav> </div> <main class="space-y-8"> <div id="stall-panel-sales" class="stall-tab-panel space-y-8"> <section><button id="btnStallScanToPay" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-6 px-6 rounded-lg shadow-lg text-2xl transition-all">Scan Student QR</button></section> <section> <h2 class="text-2xl font-semibold mb-4">History</h2> <div id="stallSaleList" class="space-y-3 max-h-96 overflow-y-auto"> </div> </section> </div> <div id="stall-panel-menu" class="stall-tab-panel hidden space-y-8"> <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4">My Menu</h2> <div id="stallMenuList" class="space-y-2"> </div> </section> </div> <div id="stall-panel-event" class="stall-tab-panel hidden space-y-8"> <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4 text-indigo-300">Event Info</h2> <div id="stallEventInfo" class="text-gray-200 leading-relaxed event-info-content"> </div> </section> </div> </main> </div>
-
-        <!-- VIEW: Stall Payment --><div id="stallPaymentView" class="hidden"> <header class="my-8"> <h1 class="text-3xl font-bold text-center text-blue-400">Payment</h1> </header> <main class="space-y-6"> <div id="stall-qr-reader-container"> <p class="text-center text-lg text-yellow-300 mb-4">Scanning...</p> <div id="stall-qr-reader" class="w-full rounded-lg overflow-hidden border-4 border-gray-700"></div> </div> <div id="stallPaymentDetails" class="hidden space-y-6"> <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-2">Student</h2> <div class="flex justify-between items-center"> <span id="stallPaymentStudentName" class="text-xl"></span> <span id="stallPaymentStudentBalance" class="text-lg font-bold text-green-400"></span> </div> </section> <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-4">Order</h2> <div id="stallCart" class="space-y-4"> </div> </section> <section class="text-center"> <p class="text-lg text-gray-300">Total:</p> <p id="stallCartTotal" class="text-6xl font-extrabold text-green-400">₹0.00</p> </section> </div> <button id="btnStallConfirmPayment" class="hidden w-full bg-green-600 hover:bg-green-700 text-white font-bold py-4 px-6 rounded-lg shadow-lg text-lg transition-all"> Confirm </button> <button id="btnStallPaymentCancel" class="w-full bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition-all"> Cancel </button> </main> </div>
-
-        <!-- VIEW: Admin Recharge --><div id="adminRechargeView" class="hidden"> <header class="my-8"> <h1 class="text-3xl font-bold text-center text-green-400">Recharge / Cash Out</h1> </header> <main class="space-y-6"> <div id="admin-recharge-qr-reader-container"> <p class="text-center text-lg text-yellow-300 mb-4">Scanning...</p> <div id="admin-recharge-qr-reader" class="w-full rounded-lg overflow-hidden border-4 border-gray-700"></div> </div> <div id="adminRechargeDetails" class="hidden space-y-6"> <section class="bg-gray-800 p-6 rounded-lg shadow-xl"> <h2 class="text-2xl font-semibold mb-2">Student</h2> <div class="flex justify-between items-center"> <span id="adminRechargeStudentName" class="text-xl"></span> <span id="adminRechargeStudentBalance" class="text-sm font-bold text-green-400 break-words w-1/2 text-right"></span> </div> </section> <section class="bg-gray-800 p-6 rounded-lg shadow-xl space-y-4"> <h2 class="text-2xl font-semibold mb-4">Amount & Wallet</h2> <input type="number" id="adminRechargeAmount" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3 text-2xl" placeholder="500"> <select id="adminRechargeType" class="w-full bg-gray-700 text-white border border-gray-600 rounded-lg p-3"> <option value="balance">Main Wallet (Any Stall)</option> <option value="balance_food">Food Wallet Only</option> <option value="balance_games">Games Wallet Only</option> <option value="balance_product">Product Wallet Only</option> </select> </section> </div> <div class="space-y-4"> <button id="btnAdminConfirmRecharge" class="hidden w-full bg-green-600 hover:bg-green-700 text-white font-bold py-4 px-6 rounded-lg shadow-lg text-lg transition-all"> Recharge </button> <button id="btnAdminConfirmCashOut" class="hidden w-full bg-red-600 hover:bg-red-700 text-white font-bold py-4 px-6 rounded-lg shadow-lg text-lg transition-all"> Cash Out </button> <button id="btnAdminRechargeCancel" class="w-full bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 px-4 rounded-lg shadow-lg transition-all"> Cancel </button> </div> </main> </div>
 
         <!-- Overlays -->
-        <div id="loadingView" class="hidden fixed inset-0 bg-black bg-opacity-75 flex flex-col items-center justify-center z-50"> <div class="spinner w-16 h-16 border-4 border-gray-600 rounded-full"></div> <p id="loadingMessage" class="text-white text-xl mt-4">Loading...</p> </div>
-        <div id="modal" class="hidden fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4"> <div class="bg-white text-black p-6 rounded-lg shadow-xl max-w-sm w-full"> <p id="modalMessage" class="text-lg mb-4"></p> <button id="modalButton" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg"> OK </button> </div> </div>
-        <div id="confirmModal" class="hidden fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4"> <div class="bg-white text-black p-6 rounded-lg shadow-xl max-w-sm w-full"> <p id="confirmModalMessage" class="text-lg mb-6"></p> <div class="flex space-x-4"> <button id="btnConfirmNo" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg"> Cancel </button> <button id="btnConfirmYes" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg"> Yes </button> </div> </div> </div>
-       
+        <div id="loadingView" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center z-50">
+            <div class="spinner w-14 h-14 border-4 border-gray-700 rounded-full"></div>
+            <p id="loadingMessage" class="text-white text-lg mt-4 font-medium">Loading...</p>
+        </div>
+
+        <div id="modal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div class="bg-white text-black p-6 rounded-2xl shadow-2xl max-w-sm w-full">
+                <p id="modalMessage" class="text-base font-medium mb-5"></p>
+                <button id="modalButton" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl">OK</button>
+            </div>
+        </div>
+
+        <div id="confirmModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div class="bg-white text-black p-6 rounded-2xl shadow-2xl max-w-sm w-full">
+                <p id="confirmModalMessage" class="text-base font-medium mb-6"></p>
+                <div class="flex space-x-3">
+                    <button id="btnConfirmNo" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2.5 px-4 rounded-xl">Cancel</button>
+                    <button id="btnConfirmYes" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 px-4 rounded-xl">Yes</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Edit Modals -->
-        <div id="editItemModal" class="hidden fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4"> <div class="bg-white text-black p-6 rounded-lg shadow-xl max-w-sm w-full"> <h3 class="text-xl font-semibold mb-4">Edit Item</h3> <div class="space-y-4"> <div> <label class="block text-sm">Name</label> <input type="text" id="editItemNameInput" class="w-full bg-gray-100 text-black border rounded p-3"> </div> <div> <label class="block text-sm">Price</label> <input type="number" id="editItemPriceInput" class="w-full bg-gray-100 text-black border rounded p-3"> </div> <input type="hidden" id="editItemId"> <input type="hidden" id="editItemStallId"> </div> <div class="flex space-x-4 mt-6"> <button id="btnCancelItemEdit" class="w-full bg-gray-600 text-white font-bold py-2 px-4 rounded">Cancel</button> <button id="btnSaveItemChanges" class="w-full bg-blue-600 text-white font-bold py-2 px-4 rounded">Save</button> </div> </div> </div>
-        <div id="editVotingOptionsModal" class="hidden fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4"> <div class="bg-white text-black p-6 rounded-lg shadow-xl max-w-sm w-full"> <h3 class="text-xl font-semibold mb-4">Edit Options: <span id="editVotingCategoryTitleDisplay" class="text-blue-600"></span></h3> <div class="space-y-4"> <label class="block text-sm">Options</label> <textarea id="editVotingOptionsInput" rows="6" class="w-full bg-gray-100 text-black border rounded p-3"></textarea> <input type="hidden" id="editVotingCategoryId"> </div> <div class="flex space-x-4 mt-6"> <button id="btnCancelVotingEdit" class="w-full bg-gray-600 text-white font-bold py-2 px-4 rounded">Cancel</button> <button id="btnSaveVotingOptions" class="w-full bg-blue-600 text-white font-bold py-2 px-4 rounded">Save</button> </div> </div> </div>
-   
+        <div id="editItemModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div class="bg-white text-black p-6 rounded-2xl shadow-2xl max-w-sm w-full">
+                <h3 class="text-xl font-bold mb-4">Edit Item</h3>
+                <div class="space-y-4">
+                    <div><label class="block text-sm font-medium mb-1">Name</label><input type="text" id="editItemNameInput" class="w-full bg-gray-100 text-black border rounded-xl p-3"></div>
+                    <div><label class="block text-sm font-medium mb-1">Price</label><input type="number" id="editItemPriceInput" class="w-full bg-gray-100 text-black border rounded-xl p-3"></div>
+                    <input type="hidden" id="editItemId">
+                    <input type="hidden" id="editItemStallId">
+                </div>
+                <div class="flex space-x-3 mt-6">
+                    <button id="btnCancelItemEdit" class="w-full bg-gray-600 text-white font-bold py-2.5 px-4 rounded-xl">Cancel</button>
+                    <button id="btnSaveItemChanges" class="w-full bg-blue-600 text-white font-bold py-2.5 px-4 rounded-xl">Save</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="editVotingOptionsModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+            <div class="bg-white text-black p-6 rounded-2xl shadow-2xl max-w-sm w-full">
+                <h3 class="text-xl font-bold mb-4">Edit Options: <span id="editVotingCategoryTitleDisplay" class="text-blue-600"></span></h3>
+                <div class="space-y-4">
+                    <label class="block text-sm font-medium">Options</label>
+                    <textarea id="editVotingOptionsInput" rows="6" class="w-full bg-gray-100 text-black border rounded-xl p-3"></textarea>
+                    <input type="hidden" id="editVotingCategoryId">
+                </div>
+                <div class="flex space-x-3 mt-6">
+                    <button id="btnCancelVotingEdit" class="w-full bg-gray-600 text-white font-bold py-2.5 px-4 rounded-xl">Cancel</button>
+                    <button id="btnSaveVotingOptions" class="w-full bg-blue-600 text-white font-bold py-2.5 px-4 rounded-xl">Save</button>
+                </div>
+            </div>
+        </div>
+
         <!-- Global Footer -->
-        <footer class="text-center w-full mt-12 mb-4 text-gray-500 text-xs space-y-4">
-            <!-- Attribution Block -->
-            <div class="text-center text-sm text-gray-400 p-4 bg-gray-800 rounded-lg shadow-xl border border-gray-700 mx-auto max-w-sm">
+        <footer class="text-center w-full mt-12 mb-2 text-gray-500 text-xs space-y-3">
+            <div class="text-center text-sm text-gray-400 p-4 bg-gray-900 rounded-2xl shadow-lg border border-gray-800 mx-auto max-w-md">
                 <p class="mb-1 text-xs">© 2026 UPS Event | Designed & Developed by <strong class="text-white">Aditya (IoT Developer)</strong></p>
                 <p class="text-xs">✦ Need a website like this? Contact Aditya (IoT Developer) for web development services.</p>
                 <p class="text-xs mt-1 font-semibold text-blue-400">✉ contact@adityacode.com</p>
@@ -1747,3 +2596,4 @@
     </div>
 </body>
 </html>
+ 
