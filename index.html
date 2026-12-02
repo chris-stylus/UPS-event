@@ -1,4 +1,4 @@
-```html
+html
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
@@ -290,4 +290,777 @@
                         <!-- Courtyard Archway & Open Gates -->
                         <path d="M55 255 V125 C55 58 110 30 180 30 C250 30 305 58 305 125 V255" fill="none" stroke="#c98824" stroke-width="4" opacity="0.75"/>
                         <!-- Left Open Gate -->
-               
+                        <path d="M60 120 L108 135 V245 L60 255 Z" fill="#894e18" fill-opacity="0.22" stroke="#c98824" stroke-width="2"/>
+                        <line x1="76" y1="125" x2="76" y2="251" stroke="#c98824" stroke-width="1.5" opacity="0.6"/>
+                        <line x1="92" y1="130" x2="92" y2="248" stroke="#c98824" stroke-width="1.5" opacity="0.6"/>
+                        <!-- Right Open Gate -->
+                        <path d="M300 120 L252 135 V245 L300 255 Z" fill="#894e18" fill-opacity="0.22" stroke="#c98824" stroke-width="2"/>
+                        <line x1="284" y1="125" x2="284" y2="251" stroke="#c98824" stroke-width="1.5" opacity="0.6"/>
+                        <line x1="268" y1="130" x2="268" y2="248" stroke="#c98824" stroke-width="1.5" opacity="0.6"/>
+                        <!-- Tidy Courtyard Floor -->
+                        <line x1="30" y1="255" x2="330" y2="255" stroke="#c98824" stroke-width="2" opacity="0.7"/>
+                        <!-- Neat Ledger Book -->
+                        <g transform="translate(132, 206)">
+                            <rect x="0" y="10" width="96" height="36" rx="4" fill="#713f1a" stroke="#e8c46d" stroke-width="1.5"/>
+                            <rect x="6" y="14" width="84" height="28" rx="2" fill="#f9f0d8"/>
+                            <line x1="48" y1="14" x2="48" y2="42" stroke="#c98824" stroke-width="1.5"/>
+                            <line x1="14" y1="22" x2="40" y2="22" stroke="#894e18" stroke-width="1.5" opacity="0.6"/>
+                            <line x1="14" y1="29" x2="40" y2="29" stroke="#894e18" stroke-width="1.5" opacity="0.6"/>
+                            <line x1="56" y1="22" x2="82" y2="22" stroke="#894e18" stroke-width="1.5" opacity="0.6"/>
+                            <line x1="56" y1="29" x2="82" y2="29" stroke="#894e18" stroke-width="1.5" opacity="0.6"/>
+                        </g>
+                        <!-- Resting Broom -->
+                        <g transform="translate(245, 140) rotate(18)">
+                            <rect x="0" y="0" width="5" height="82" rx="2.5" fill="#b8844c"/>
+                            <path d="M-5 80 H10 L17 112 H-12 Z" fill="#dca53c" stroke="#713f1a" stroke-width="1.2"/>
+                        </g>
+                    </svg>
+                `
+            },
+            {
+                id: 'ch2',
+                type: 'chapter',
+                label: 'II',
+                chapterNum: 'Chapter II',
+                title: 'The Chaos of the Autumn Fair',
+                paragraphs: [
+                    'One year, the merchant hosted a grand autumn fair.',
+                    'Hundreds of townsfolk poured in, and chaos quickly followed—queues stretched into the streets, coins were miscounted, and stallkeepers argued over missing change.'
+                ],
+                caption: 'Lanterns swayed as queues tangled and coins went astray.',
+                svg: () => `
+                    <svg viewBox="0 0 360 300" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="autumnBg" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#ab6a1b" stop-opacity="0.22"/>
+                                <stop offset="100%" stop-color="#7c2d12" stop-opacity="0.12"/>
+                            </linearGradient>
+                        </defs>
+                        <rect width="360" height="300" rx="20" fill="url(#autumnBg)"/>
+                        <!-- Festive Garland String -->
+                        <path d="M20 55 Q180 105 340 55" fill="none" stroke="#c98824" stroke-width="2"/>
+                        <!-- Hanging Lanterns -->
+                        <g class="animate-flicker">
+                            <ellipse cx="90" cy="82" rx="12" ry="16" fill="#dca53c" stroke="#894e18" stroke-width="1.5"/>
+                            <ellipse cx="180" cy="96" rx="14" ry="18" fill="#e8c46d" stroke="#894e18" stroke-width="1.5"/>
+                            <ellipse cx="270" cy="82" rx="12" ry="16" fill="#dca53c" stroke="#894e18" stroke-width="1.5"/>
+                        </g>
+                        <!-- Fair Canopy Tent -->
+                        <path d="M55 170 L180 120 L305 170 Z" fill="#894e18" fill-opacity="0.25" stroke="#c98824" stroke-width="2"/>
+                        <path d="M55 170 Q80 185 105 170 Q130 185 155 170 Q180 185 205 170 Q230 185 255 170 Q280 185 305 170" fill="none" stroke="#e8c46d" stroke-width="2"/>
+                        <!-- Tangled Queue & Confused Marks -->
+                        <path d="M40 245 C85 210, 120 265, 165 230 C210 195, 240 260, 315 225" fill="none" stroke="#c98824" stroke-width="2.5" stroke-dasharray="6 5" opacity="0.8"/>
+                        <!-- Tumbling Miscounted Coins -->
+                        <g class="animate-float-gentle">
+                            <circle cx="112" cy="202" r="11" fill="#e8c46d" stroke="#713f1a" stroke-width="1.8"/>
+                            <text x="108" y="207" font-size="12" fill="#713f1a" font-weight="bold">?</text>
+                            <circle cx="195" cy="188" r="13" fill="#dca53c" stroke="#713f1a" stroke-width="1.8"/>
+                            <text x="190" y="193" font-size="13" fill="#713f1a" font-weight="bold">!</text>
+                            <circle cx="248" cy="212" r="10" fill="#f2dea8" stroke="#713f1a" stroke-width="1.8"/>
+                            <circle cx="152" cy="228" r="9" fill="#c98824" stroke="#713f1a" stroke-width="1.5"/>
+                        </g>
+                    </svg>
+                `
+            },
+            {
+                id: 'ch3',
+                type: 'chapter',
+                interactive: 'machine',
+                label: 'III',
+                chapterNum: 'Chapter III',
+                title: 'Midnight Brass & Gears',
+                paragraphs: [
+                    'Seeing the disaster unfold, Kabir stayed awake for nights in his small room and built an ingenious brass counting machine out of scrap gears and levers.',
+                    'He didn’t just build it; he stood on his feet throughout the entire fair, operating the machine himself, tracking every token, balancing every stall, and single-handedly saving the event.',
+                    'The fair became the most profitable the merchant had ever hosted.'
+                ],
+                caption: 'Try pulling the brass lever to count tokens on Kabir’s machine.',
+                svg: () => `
+                    <svg viewBox="0 0 360 300" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="machineBody" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#e8c46d"/>
+                                <stop offset="55%" stop-color="#ab6a1b"/>
+                                <stop offset="100%" stop-color="#5e3419"/>
+                            </linearGradient>
+                        </defs>
+                        <!-- Machine Frame -->
+                        <rect x="65" y="55" width="200" height="190" rx="18" fill="url(#machineBody)" fill-opacity="0.18" stroke="#c98824" stroke-width="3"/>
+                        <rect x="82" y="72" width="166" height="44" rx="8" fill="#1c1917" stroke="#c98824" stroke-width="2"/>
+                        <!-- Mechanical Counter Display -->
+                        <text id="machineCounterText" x="165" y="102" text-anchor="middle" font-family="monospace" font-size="24" font-weight="bold" fill="#f2dea8" letter-spacing="4">0142</text>
+                        <!-- Interlocking Gears -->
+                        <g id="gearMain" class="origin-[135px_175px] transition-transform duration-500 ease-out">
+                            <circle cx="135" cy="175" r="34" fill="none" stroke="#e8c46d" stroke-width="8" stroke-dasharray="10 7"/>
+                            <circle cx="135" cy="175" r="24" fill="none" stroke="#c98824" stroke-width="2.5"/>
+                            <line x1="135" y1="151" x2="135" y2="199" stroke="#c98824" stroke-width="2.5"/>
+                            <line x1="111" y1="175" x2="159" y2="175" stroke="#c98824" stroke-width="2.5"/>
+                            <circle cx="135" cy="175" r="8" fill="#1c1917" stroke="#e8c46d" stroke-width="2.5"/>
+                        </g>
+                        <g id="gearSub" class="origin-[204px_192px] transition-transform duration-500 ease-out">
+                            <circle cx="204" cy="192" r="22" fill="none" stroke="#dca53c" stroke-width="7" stroke-dasharray="7 6"/>
+                            <circle cx="204" cy="192" r="14" fill="none" stroke="#c98824" stroke-width="2"/>
+                            <circle cx="204" cy="192" r="5" fill="#1c1917" stroke="#e8c46d" stroke-width="2"/>
+                        </g>
+                        <!-- Side Lever -->
+                        <g id="machineLever" class="origin-[265px_175px] transition-transform duration-300 ease-in-out">
+                            <rect x="265" y="168" width="22" height="14" rx="4" fill="#894e18"/>
+                            <line x1="282" y1="175" x2="305" y2="105" stroke="#e8c46d" stroke-width="5" stroke-linecap="round"/>
+                            <circle cx="307" cy="99" r="11" fill="#c98824" stroke="#f2dea8" stroke-width="2"/>
+                        </g>
+                        <!-- Token Drop Slot -->
+                        <rect x="135" y="46" width="60" height="9" rx="4" fill="#c98824"/>
+                        <circle id="fallingToken" cx="165" cy="28" r="8" fill="#f2dea8" stroke="#894e18" stroke-width="1.5" class="transition-all duration-300"/>
+                    </svg>
+                `
+            },
+            {
+                id: 'ch4',
+                type: 'chapter',
+                label: 'IV',
+                chapterNum: 'Chapter IV',
+                title: 'The Unheard Applause',
+                paragraphs: [
+                    'Yet, when the gates closed, all communication with the merchant was handled by Kabir’s supervisor, the head clerk. The head clerk stepped forward, presented the spotless ledgers, and collected all the applause and credit for the fair’s success.',
+                    'The merchant did speak a few words of quiet appreciation for Kabir’s effort—but that message was never passed down to him. To Kabir, it felt as though his sleepless nights had vanished into thin air.'
+                ],
+                caption: 'A closed door between praise spoken and praise received.',
+                svg: () => `
+                    <svg viewBox="0 0 360 300" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                        <!-- Split Hallway Wall -->
+                        <line x1="180" y1="35" x2="180" y2="265" stroke="#c98824" stroke-width="2.5" stroke-dasharray="6 4" opacity="0.6"/>
+                        <!-- Left Side: Spotlight & Applause -->
+                        <polygon points="90,35 30,255 155,255" fill="#e8c46d" fill-opacity="0.16"/>
+                        <circle cx="92" cy="118" r="16" fill="#dca53c" opacity="0.9"/>
+                        <path d="M66 195 C66 150 118 150 118 195 Z" fill="#c98824" opacity="0.85"/>
+                        <!-- Spotless Ledger Held Up -->
+                        <rect x="108" y="138" width="28" height="36" rx="3" fill="#f9f0d8" stroke="#894e18" stroke-width="1.5"/>
+                        <!-- Floating Praise Sparks Stopped at the Wall -->
+                        <path d="M135 90 Q155 82 170 94" fill="none" stroke="#f2dea8" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M142 108 Q158 104 170 112" fill="none" stroke="#f2dea8" stroke-width="1.5" stroke-linecap="round" opacity="0.6"/>
+                        <!-- Right Side: Dim Lantern & Solitude -->
+                        <circle cx="272" cy="185" r="38" fill="#c98824" fill-opacity="0.1" class="animate-flicker"/>
+                        <rect x="262" y="172" width="20" height="28" rx="4" fill="none" stroke="#c98824" stroke-width="2"/>
+                        <circle cx="272" cy="187" r="4" fill="#e8c46d" class="animate-flicker"/>
+                        <line x1="272" y1="150" x2="272" y2="172" stroke="#c98824" stroke-width="1.5"/>
+                        <!-- Fading Smoke Wisps -->
+                        <path d="M240 120 Q255 100 245 80" fill="none" stroke="#a8a29e" stroke-width="1.5" opacity="0.35" stroke-linecap="round"/>
+                        <path d="M295 130 Q310 112 298 92" fill="none" stroke="#a8a29e" stroke-width="1.5" opacity="0.25" stroke-linecap="round"/>
+                    </svg>
+                `
+            },
+            {
+                id: 'ch5',
+                type: 'chapter',
+                label: 'V',
+                chapterNum: 'Chapter V',
+                title: 'Five Months & A Handful of Silver',
+                paragraphs: [
+                    'Months passed. After asking and waiting patiently for five months, the merchant finally added a handful of extra silver coins to Kabir’s monthly sweeping wage.'
+                ],
+                caption: 'Five patient moons, followed by a modest handful of silver.',
+                svg: () => `
+                    <svg viewBox="0 0 360 300" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                        <!-- Five Moons Representing Five Months -->
+                        <g transform="translate(0, 15)">
+                            <!-- Moon 1 -->
+                            <circle cx="70" cy="75" r="14" fill="none" stroke="#cbd5e1" stroke-width="1.5" opacity="0.4"/>
+                            <path d="M70 61 A14 14 0 0 0 70 89 A10 14 0 0 1 70 61 Z" fill="#e2e8f0" opacity="0.75"/>
+                            <!-- Moon 2 -->
+                            <circle cx="125" cy="65" r="14" fill="none" stroke="#cbd5e1" stroke-width="1.5" opacity="0.45"/>
+                            <path d="M125 51 A14 14 0 0 0 125 79 Z" fill="#e2e8f0" opacity="0.8"/>
+                            <!-- Moon 3 -->
+                            <circle cx="180" cy="60" r="15" fill="#e2e8f0" opacity="0.9"/>
+                            <!-- Moon 4 -->
+                            <circle cx="235" cy="65" r="14" fill="none" stroke="#cbd5e1" stroke-width="1.5" opacity="0.45"/>
+                            <path d="M235 51 A14 14 0 0 1 235 79 Z" fill="#e2e8f0" opacity="0.8"/>
+                            <!-- Moon 5 -->
+                            <circle cx="290" cy="75" r="14" fill="none" stroke="#cbd5e1" stroke-width="1.5" opacity="0.4"/>
+                            <path d="M290 61 A14 14 0 0 1 290 89 A10 14 0 0 0 290 61 Z" fill="#e2e8f0" opacity="0.75"/>
+                        </g>
+                        <!-- Wooden Surface -->
+                        <line x1="65" y1="230" x2="295" y2="230" stroke="#c98824" stroke-width="2.5" opacity="0.65"/>
+                        <!-- Handful of Silver Coins -->
+                        <g class="animate-float-gentle">
+                            <ellipse cx="145" cy="222" rx="22" ry="7" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5"/>
+                            <ellipse cx="145" cy="215" rx="22" ry="7" fill="#e2e8f0" stroke="#64748b" stroke-width="1.5"/>
+                            <ellipse cx="145" cy="208" rx="22" ry="7" fill="#f8fafc" stroke="#64748b" stroke-width="1.5"/>
+
+                            <ellipse cx="205" cy="222" rx="22" ry="7" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5"/>
+                            <ellipse cx="205" cy="215" rx="22" ry="7" fill="#f1f5f9" stroke="#64748b" stroke-width="1.5"/>
+
+                            <ellipse cx="176" cy="226" rx="20" ry="6.5" fill="#e2e8f0" stroke="#64748b" stroke-width="1.5"/>
+                        </g>
+                    </svg>
+                `
+            },
+            {
+                id: 'ch6',
+                type: 'chapter',
+                label: 'VI',
+                chapterNum: 'Chapter VI',
+                title: 'The Next Grand Fair',
+                paragraphs: [
+                    'When the next grand fair approached, the word came down to Kabir once again.',
+                    '“Bring out your brass machine,” he was told. “The clerks will feed the tokens and run the stalls this time—you won’t even have to touch the counters. Just set it up, keep the gears moving, and fix it if anything jams.”'
+                ],
+                caption: 'A familiar summons arrives with the turning of the season.',
+                svg: () => `
+                    <svg viewBox="0 0 360 300" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                        <!-- Unrolled Parchment Scroll -->
+                        <rect x="95" y="55" width="170" height="190" rx="6" fill="#f7f1e3" stroke="#c98824" stroke-width="2.5"/>
+                        <!-- Scroll Rollers Top & Bottom -->
+                        <rect x="80" y="45" width="200" height="18" rx="9" fill="#c98824" stroke="#713f1a" stroke-width="1.5"/>
+                        <rect x="80" y="237" width="200" height="18" rx="9" fill="#c98824" stroke="#713f1a" stroke-width="1.5"/>
+                        <!-- Decorative Text Lines on Scroll -->
+                        <line x1="120" y1="92" x2="240" y2="92" stroke="#713f1a" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+                        <line x1="120" y1="112" x2="225" y2="112" stroke="#894e18" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+                        <line x1="120" y1="130" x2="235" y2="130" stroke="#894e18" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+                        <line x1="120" y1="148" x2="205" y2="148" stroke="#894e18" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+                        <!-- Crimson Wax Seal -->
+                        <g transform="translate(212, 195)">
+                            <circle cx="0" cy="0" r="22" fill="#991b1b" stroke="#7f1d1d" stroke-width="2"/>
+                            <circle cx="0" cy="0" r="15" fill="none" stroke="#fca5a5" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.7"/>
+                            <circle cx="0" cy="0" r="5" fill="none" stroke="#fde68a" stroke-width="1.8"/>
+                        </g>
+                    </svg>
+                `
+            },
+            {
+                id: 'ch7',
+                type: 'chapter',
+                label: 'VII',
+                chapterNum: 'Chapter VII',
+                title: 'The Broom and the Mind',
+                paragraphs: [
+                    'Kabir stood quietly for a moment, his hand resting on his broom.',
+                    '“Sir,” he said politely, “I am grateful for the extra silver added to my wages. Because of it, your courtyard will always be spotless and your gates will always open on time. But if your cook also happened to be a master blacksmith, would a small raise in the kitchen mean he owes you a chariot for free?”',
+                    'The room fell silent.',
+                    '“My monthly wage pays for the broom in my hand—not the machine in my mind,” Kabir continued with a calm smile. “And besides, last year’s appreciation never even reached me. This year, at the very least, the true price of my craft should.”'
+                ],
+                caption: 'Calm clarity: honoring one’s duty without giving away one’s craft.',
+                svg: () => `
+                    <svg viewBox="0 0 360 300" class="w-full h-full" xmlns="http://www.w3.org/2000/svg">
+                        <!-- Balance Scale Pillar -->
+                        <line x1="180" y1="62" x2="180" y2="255" stroke="#c98824" stroke-width="4" stroke-linecap="round"/>
+                        <path d="M135 255 H225" stroke="#c98824" stroke-width="5" stroke-linecap="round"/>
+                        <circle cx="180" cy="62" r="8" fill="#e8c46d" stroke="#713f1a" stroke-width="2"/>
+                        <!-- Balance Beam -->
+                        <line x1="75" y1="95" x2="285" y2="95" stroke="#e8c46d" stroke-width="4" stroke-linecap="round"/>
+                        <!-- Left Side: The Broom (Duty & Wage) -->
+                        <line x1="90" y1="95" x2="90" y2="155" stroke="#c98824" stroke-width="1.5" stroke-dasharray="3 3"/>
+                        <circle cx="90" cy="185" r="38" fill="#c98824" fill-opacity="0.12" stroke="#c98824" stroke-width="1.8"/>
+                        <g transform="translate(90, 185) rotate(-20)">
+                            <rect x="-2.5" y="-28" width="5" height="36" rx="2" fill="#b8844c"/>
+                            <path d="M-7 8 H7 L12 26 H-12 Z" fill="#dca53c" stroke="#713f1a" stroke-width="1.2"/>
+                        </g>
+                        <text x="90" y="242" text-anchor="middle" font-size="11" fill="#c98824" font-weight="600" letter-spacing="1">THE BROOM</text>
+                        <!-- Right Side: The Brass Mind (Craft & Invention) -->
+                        <line x1="270" y1="95" x2="270" y2="155" stroke="#c98824" stroke-width="1.5" stroke-dasharray="3 3"/>
+                        <circle cx="270" cy="185" r="38" fill="#e8c46d" fill-opacity="0.18" stroke="#e8c46d" stroke-width="2"/>
+                        <g class="origin-[270px_185px] animate-spin-slow">
+                            <circle cx="270" cy="185" r="19" fill="none" stroke="#e8c46d" stroke-width="6" stroke-dasharray="7 5"/>
+                            <circle cx="270" cy="185" r="10" fill="none" stroke="#c98824" stroke-width="2"/>
+                            <circle cx="270" cy="185" r="4" fill="#f2dea8"/>
+                        </g>
+                        <text x="270" y="242" text-anchor="middle" font-size="11" fill="#e8c46d" font-weight="600" letter-spacing="1">THE MIND</text>
+                    </svg>
+                `
+            },
+            {
+                id: 'epilogue',
+                type: 'epilogue',
+                label: 'Fin',
+                chapterNum: 'Reflection',
+                title: 'The True Price of Craft',
+                quote: '“My monthly wage pays for the broom in my hand—not the machine in my mind.”',
+                takeaway: 'Dedication to one’s role is a virtue, and gratitude is noble—yet true craft, ingenuity, and ownership deserve recognition that reaches the maker, and compensation worthy of its value.'
+            }
+        ];
+
+        /* =========================================================================
+           2. APPLICATION STATE & AUDIO ENGINE (Tone.js)
+        ========================================================================= */
+        let currentIndex = 0;
+        let isScrollMode = false;
+        let soundEnabled = false;
+        let synth = null;
+        let metalSynth = null;
+        let machineCount = 142;
+        let gearAngle = 0;
+
+        /**
+         * Safely initializes Tone.js synths on first user interaction.
+         */
+        async function initAudio() {
+            try {
+                if (typeof Tone === 'undefined') return;
+                if (Tone.context.state !== 'running') {
+                    await Tone.start();
+                }
+                if (!synth) {
+                    synth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.02, decay: 0.35, sustain: 0.08, release: 0.8 }
+                    }).toDestination();
+                    synth.volume.value = -16;
+                }
+                if (!metalSynth) {
+                    metalSynth = new Tone.MembraneSynth({
+                        pitchDecay: 0.02,
+                        octaves: 2,
+                        envelope: { attack: 0.002, decay: 0.09, sustain: 0 }
+                    }).toDestination();
+                    metalSynth.volume.value = -18;
+                }
+            } catch (err) {
+                console.warn('Audio initialization skipped:', err);
+            }
+        }
+
+        function playPageTurnSound() {
+            if (!soundEnabled || !synth) return;
+            try {
+                const notes = ['C4', 'D4', 'E4', 'G4', 'A4', 'C5'];
+                const note = notes[currentIndex % notes.length];
+                synth.triggerAttackRelease(note, '16n');
+            } catch (e) {}
+        }
+
+        function playGearClickSound() {
+            if (!soundEnabled || !metalSynth) return;
+            try {
+                metalSynth.triggerAttackRelease('C3', '32n');
+                setTimeout(() => {
+                    if (synth && soundEnabled) synth.triggerAttackRelease('E5', '32n');
+                }, 90);
+            } catch (e) {}
+        }
+
+        /* =========================================================================
+           3. DOM REFERENCES & TOAST HELPER
+        ========================================================================= */
+        const storyStage = document.getElementById('storyStage');
+        const storybookView = document.getElementById('storybookView');
+        const scrollView = document.getElementById('scrollView');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const nextBtnText = document.getElementById('nextBtnText');
+        const chapterDots = document.getElementById('chapterDots');
+        const progressBarTrack = document.getElementById('progressBarTrack');
+        const progressBarFill = document.getElementById('progressBarFill');
+        const modeToggleBtn = document.getElementById('modeToggleBtn');
+        const modeLabel = document.getElementById('modeLabel');
+        const soundToggleBtn = document.getElementById('soundToggleBtn');
+        const soundOffIcon = document.getElementById('soundOffIcon');
+        const soundOnIcon = document.getElementById('soundOnIcon');
+        const themeToggleBtn = document.getElementById('themeToggleBtn');
+        const sunIcon = document.getElementById('sunIcon');
+        const moonIcon = document.getElementById('moonIcon');
+        const homeBtn = document.getElementById('homeBtn');
+        const toast = document.getElementById('toast');
+        const toastMessage = document.getElementById('toastMessage');
+
+        let toastTimer = null;
+        function showToast(msg) {
+            toastMessage.textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-3');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-3');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2400);
+        }
+
+        /**
+         * Copy text to clipboard using execCommand fallback for iFrame safety.
+         */
+        function copyQuoteToClipboard(text) {
+            try {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                showToast('Quote copied to clipboard');
+            } catch (err) {
+                showToast('Unable to copy quote');
+            }
+        }
+
+        /* =========================================================================
+           4. RENDERING LOGIC (STORYBOOK VIEW)
+        ========================================================================= */
+        function renderStorybookScene(index) {
+            const chapter = CHAPTERS[index];
+            let html = '';
+
+            if (chapter.type === 'cover') {
+                html = `
+                    <div class="animate-fade-slide p-8 sm:p-12 lg:p-16 text-center flex flex-col items-center justify-center min-h-[460px] bg-gradient-to-b from-brass-50/50 to-transparent dark:from-brass-900/15 dark:to-transparent">
+                        <span class="inline-block px-3.5 py-1 rounded-full text-xs font-semibold uppercase tracking-widest bg-brass-100 dark:bg-brass-900/40 text-brass-800 dark:text-brass-300 border border-brass-200 dark:border-brass-700/50 mb-6">
+                            ${chapter.chapterNum}
+                        </span>
+                        <div class="w-full max-w-xs mb-6">
+                            ${chapter.svg()}
+                        </div>
+                        <h1 class="font-display text-3xl sm:text-5xl font-bold text-stone-900 dark:text-brass-50 tracking-tight mb-4">
+                            ${chapter.title}
+                        </h1>
+                        <p class="font-serif text-base sm:text-lg text-stone-600 dark:text-stone-400 max-w-xl leading-relaxed mb-8">
+                            ${chapter.subtitle}
+                        </p>
+                        <button id="startStoryBtn" type="button" class="inline-flex items-center gap-2.5 px-7 py-3.5 rounded-2xl font-medium text-base bg-gradient-to-r from-brass-600 to-brass-500 hover:from-brass-500 hover:to-brass-400 text-white shadow-lg shadow-brass-900/25 hover:-translate-y-0.5 transition-all">
+                            <span>Begin the Story</span>
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                        </button>
+                    </div>
+                `;
+            } else if (chapter.type === 'epilogue') {
+                html = `
+                    <div class="animate-fade-slide p-8 sm:p-12 lg:p-16 text-center flex flex-col items-center justify-center min-h-[460px] bg-gradient-to-b from-brass-50/60 to-transparent dark:from-brass-900/20 dark:to-transparent">
+                        <span class="inline-block px-3.5 py-1 rounded-full text-xs font-semibold uppercase tracking-widest bg-brass-100 dark:bg-brass-900/40 text-brass-800 dark:text-brass-300 border border-brass-200 dark:border-brass-700/50 mb-6">
+                            ${chapter.chapterNum}
+                        </span>
+                        <div class="w-12 h-12 rounded-2xl bg-brass-500/15 border border-brass-500/30 flex items-center justify-center text-brass-600 dark:text-brass-300 mb-6">
+                            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor"><path d="M14.017 21v-7.391c0-5.704 3.731-9.57 8.983-10.609l.995 2.151c-2.432.917-3.995 3.638-3.995 5.849h4v10h-9.983zm-14.017 0v-7.391c0-5.704 3.748-9.57 9-10.609l.996 2.151c-2.433.917-3.996 3.638-3.996 5.849h3.983v10h-9.983z"/></svg>
+                        </div>
+                        <blockquote class="font-display italic text-2xl sm:text-4xl font-semibold text-stone-900 dark:text-brass-100 max-w-2xl leading-snug mb-6">
+                            ${chapter.quote}
+                        </blockquote>
+                        <p class="font-serif text-base sm:text-lg text-stone-600 dark:text-stone-400 max-w-xl leading-relaxed mb-9">
+                            ${chapter.takeaway}
+                        </p>
+                        <div class="flex flex-wrap items-center justify-center gap-3">
+                            <button id="copyQuoteBtn" type="button" class="inline-flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-medium bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 border border-stone-200 dark:border-stone-700 transition-colors">
+                                <svg class="w-4 h-4 text-brass-600 dark:text-brass-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                <span>Copy Quote</span>
+                            </button>
+                            <button id="replayBtn" type="button" class="inline-flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-medium bg-gradient-to-r from-brass-600 to-brass-500 hover:from-brass-500 hover:to-brass-400 text-white shadow-md transition-all">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                                <span>Read Again</span>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            } else {
+                const paragraphsHtml = chapter.paragraphs.map((p, idx) => {
+                    const dropCapClass = idx === 0
+                        ? 'first-letter:float-left first-letter:font-display first-letter:text-5xl first-letter:font-bold first-letter:leading-[0.85] first-letter:mr-2.5 first-letter:mt-1 first-letter:text-brass-600 dark:first-letter:text-brass-400'
+                        : '';
+                    return `<p class="font-serif text-base sm:text-lg leading-relaxed sm:leading-8 text-stone-700 dark:text-stone-300 ${dropCapClass}">${p}</p>`;
+                }).join('');
+
+                const interactiveWidget = chapter.interactive === 'machine' ? `
+                    <div class="mt-4 flex flex-col items-center gap-2">
+                        <button id="pullLeverBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide uppercase bg-brass-600 hover:bg-brass-500 active:scale-95 text-white shadow-md shadow-brass-900/20 transition-all">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3"/></svg>
+                            <span>Pull Brass Lever (+1 Token)</span>
+                        </button>
+                    </div>
+                ` : '';
+
+                html = `
+                    <div class="animate-fade-slide grid grid-cols-1 lg:grid-cols-12 min-h-[460px]">
+                        <!-- Illustration Column -->
+                        <div class="lg:col-span-5 p-6 sm:p-8 flex flex-col items-center justify-center bg-parchment-100/70 dark:bg-stone-950/60 border-b lg:border-b-0 lg:border-r border-stone-200/80 dark:border-stone-800/80">
+                            <div class="w-full max-w-[320px] aspect-[6/5] flex items-center justify-center">
+                                ${chapter.svg()}
+                            </div>
+                            ${interactiveWidget}
+                            <p class="mt-4 text-xs italic text-center text-stone-500 dark:text-stone-400 font-serif">
+                                ${chapter.caption}
+                            </p>
+                        </div>
+
+                        <!-- Literary Text Column -->
+                        <div class="lg:col-span-7 p-6 sm:p-10 lg:p-12 flex flex-col justify-center">
+                            <div class="flex items-center gap-3 mb-3">
+                                <span class="text-xs font-semibold uppercase tracking-widest text-brass-700 dark:text-brass-400">
+                                    ${chapter.chapterNum}
+                                </span>
+                                <span class="h-px flex-1 bg-stone-200 dark:bg-stone-800"></span>
+                            </div>
+                            <h2 class="font-display text-2xl sm:text-3xl font-bold text-stone-900 dark:text-brass-50 mb-6">
+                                ${chapter.title}
+                            </h2>
+                            <div class="space-y-4">
+                                ${paragraphsHtml}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            storyStage.innerHTML = html;
+            bindDynamicStageEvents();
+            updateNavigationUI();
+        }
+
+        /**
+         * Attaches event listeners to dynamically rendered buttons inside the stage.
+         */
+        function bindDynamicStageEvents() {
+            const startBtn = document.getElementById('startStoryBtn');
+            if (startBtn) {
+                startBtn.addEventListener('click', () => goToChapter(1));
+            }
+
+            const replayBtn = document.getElementById('replayBtn');
+            if (replayBtn) {
+                replayBtn.addEventListener('click', () => goToChapter(0));
+            }
+
+            const copyBtn = document.getElementById('copyQuoteBtn');
+            if (copyBtn) {
+                copyBtn.addEventListener('click', () => {
+                    copyQuoteToClipboard('“My monthly wage pays for the broom in my hand—not the machine in my mind.” — Kabir');
+                });
+            }
+
+            const pullLeverBtn = document.getElementById('pullLeverBtn');
+            if (pullLeverBtn) {
+                pullLeverBtn.addEventListener('click', () => {
+                    machineCount += 1;
+                    gearAngle += 60;
+                    playGearClickSound();
+
+                    const counterEl = document.getElementById('machineCounterText');
+                    const gearMain = document.getElementById('gearMain');
+                    const gearSub = document.getElementById('gearSub');
+                    const lever = document.getElementById('machineLever');
+                    const token = document.getElementById('fallingToken');
+
+                    if (counterEl) {
+                        counterEl.textContent = String(machineCount).padStart(4, '0');
+                    }
+                    if (gearMain) {
+                        gearMain.style.transform = `rotate(${gearAngle}deg)`;
+                    }
+                    if (gearSub) {
+                        gearSub.style.transform = `rotate(${-gearAngle * 1.4}deg)`;
+                    }
+                    if (lever) {
+                        lever.style.transform = 'rotate(38deg)';
+                        setTimeout(() => { lever.style.transform = 'rotate(0deg)'; }, 220);
+                    }
+                    if (token) {
+                        token.style.transform = 'translateY(20px)';
+                        token.style.opacity = '0';
+                        setTimeout(() => {
+                            token.style.transition = 'none';
+                            token.style.transform = 'translateY(0px)';
+                            token.style.opacity = '1';
+                            requestAnimationFrame(() => {
+                                token.style.transition = 'all 300ms';
+                            });
+                        }, 260);
+                    }
+                });
+            }
+        }
+
+        function updateNavigationUI() {
+            const total = CHAPTERS.length;
+            const progressPct = (currentIndex / (total - 1)) * 100;
+            progressBarFill.style.width = `${progressPct}%`;
+
+            prevBtn.disabled = currentIndex === 0;
+            nextBtn.disabled = currentIndex === total - 1;
+
+            if (currentIndex === 0) {
+                nextBtnText.textContent = 'Start Reading';
+            } else if (currentIndex === total - 2) {
+                nextBtnText.textContent = 'Reflection';
+            } else if (currentIndex === total - 1) {
+                nextBtnText.textContent = 'The End';
+            } else {
+                nextBtnText.textContent = 'Next Chapter';
+            }
+
+            // Render Chapter Navigation Pills
+            chapterDots.innerHTML = CHAPTERS.map((ch, idx) => {
+                const isActive = idx === currentIndex;
+                const activeClasses = isActive
+                    ? 'bg-brass-600 text-white border-brass-500 scale-105 shadow-sm'
+                    : 'bg-stone-100 dark:bg-stone-900 text-stone-500 dark:text-stone-400 border-stone-200 dark:border-stone-800 hover:border-brass-400';
+                return `
+                    <button type="button" data-index="${idx}" aria-label="Go to ${ch.title}" class="px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-all ${activeClasses}">
+                        ${ch.label}
+                    </button>
+                `;
+            }).join('');
+
+            chapterDots.querySelectorAll('button').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const targetIdx = parseInt(btn.getAttribute('data-index'), 10);
+                    goToChapter(targetIdx);
+                });
+            });
+        }
+
+        function goToChapter(idx) {
+            if (idx < 0 || idx >= CHAPTERS.length || idx === currentIndex) return;
+            currentIndex = idx;
+            playPageTurnSound();
+            renderStorybookScene(currentIndex);
+        }
+
+        /* =========================================================================
+           5. CONTINUOUS SCROLL VIEW RENDERING
+        ========================================================================= */
+        function renderScrollView() {
+            const cover = CHAPTERS[0];
+            const storyChapters = CHAPTERS.filter(c => c.type === 'chapter');
+            const epilogue = CHAPTERS[CHAPTERS.length - 1];
+
+            let html = `
+                <div class="text-center py-6 border-b border-stone-200 dark:border-stone-800">
+                    <span class="inline-block px-3.5 py-1 rounded-full text-xs font-semibold uppercase tracking-widest bg-brass-100 dark:bg-brass-900/40 text-brass-800 dark:text-brass-300 mb-4">${cover.chapterNum}</span>
+                    <h1 class="font-display text-3xl sm:text-5xl font-bold text-stone-900 dark:text-brass-50 mb-3">${cover.title}</h1>
+                    <p class="font-serif text-stone-600 dark:text-stone-400 max-w-xl mx-auto">${cover.subtitle}</p>
+                </div>
+            `;
+
+            storyChapters.forEach((ch) => {
+                const paras = ch.paragraphs.map(p => `<p class="font-serif text-base sm:text-lg leading-relaxed sm:leading-8 text-stone-700 dark:text-stone-300">${p}</p>`).join('');
+                html += `
+                    <article class="rounded-3xl bg-white/90 dark:bg-parchment-900/90 border border-stone-200/80 dark:border-stone-800/80 p-6 sm:p-10 shadow-sm">
+                        <div class="flex flex-col md:flex-row gap-8 items-center">
+                            <div class="w-full md:w-5/12 max-w-[260px] shrink-0">
+                                ${ch.svg()}
+                            </div>
+                            <div class="w-full md:w-7/12">
+                                <p class="text-xs font-semibold uppercase tracking-widest text-brass-700 dark:text-brass-400 mb-1">${ch.chapterNum}</p>
+                                <h2 class="font-display text-2xl font-bold text-stone-900 dark:text-brass-50 mb-4">${ch.title}</h2>
+                                <div class="space-y-4">${paras}</div>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            });
+
+            html += `
+                <div class="rounded-3xl bg-gradient-to-br from-brass-100/70 to-parchment-100 dark:from-brass-900/30 dark:to-parchment-900 border border-brass-300/60 dark:border-brass-700/40 p-8 sm:p-12 text-center">
+                    <blockquote class="font-display italic text-2xl sm:text-3xl font-semibold text-stone-900 dark:text-brass-100 mb-4">
+                        ${epilogue.quote}
+                    </blockquote>
+                    <p class="font-serif text-stone-600 dark:text-stone-400 max-w-xl mx-auto mb-6">${epilogue.takeaway}</p>
+                    <button id="scrollCopyBtn" type="button" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl text-sm font-medium bg-brass-600 hover:bg-brass-500 text-white shadow-sm transition-colors">
+                        <span>Copy Quote</span>
+                    </button>
+                </div>
+            `;
+
+            scrollView.innerHTML = html;
+
+            const scrollCopyBtn = document.getElementById('scrollCopyBtn');
+            if (scrollCopyBtn) {
+                scrollCopyBtn.addEventListener('click', () => {
+                    copyQuoteToClipboard('“My monthly wage pays for the broom in my hand—not the machine in my mind.” — Kabir');
+                });
+            }
+        }
+
+        /* =========================================================================
+           6. GLOBAL EVENT LISTENERS (Navigation, Keyboard, Touch Swipe, Toggles)
+        ========================================================================= */
+        prevBtn.addEventListener('click', () => goToChapter(currentIndex - 1));
+        nextBtn.addEventListener('click', () => goToChapter(currentIndex + 1));
+
+        homeBtn.addEventListener('click', () => {
+            if (isScrollMode) {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } else {
+                goToChapter(0);
+            }
+        });
+
+        // Toggle Storybook vs Scroll View
+        modeToggleBtn.addEventListener('click', () => {
+            isScrollMode = !isScrollMode;
+            if (isScrollMode) {
+                storybookView.classList.add('hidden');
+                progressBarTrack.classList.add('hidden');
+                scrollView.classList.remove('hidden');
+                modeLabel.textContent = 'Storybook';
+                renderScrollView();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } else {
+                scrollView.classList.add('hidden');
+                storybookView.classList.remove('hidden');
+                progressBarTrack.classList.remove('hidden');
+                modeLabel.textContent = 'Scroll View';
+                renderStorybookScene(currentIndex);
+            }
+        });
+
+        // Toggle Sound Effects
+        soundToggleBtn.addEventListener('click', async () => {
+            soundEnabled = !soundEnabled;
+            if (soundEnabled) {
+                await initAudio();
+                soundOffIcon.classList.add('hidden');
+                soundOnIcon.classList.remove('hidden');
+                playPageTurnSound();
+                showToast('Sound effects enabled');
+            } else {
+                soundOnIcon.classList.add('hidden');
+                soundOffIcon.classList.remove('hidden');
+                showToast('Sound effects muted');
+            }
+        });
+
+        // Toggle Light Parchment / Dark Midnight Theme
+        themeToggleBtn.addEventListener('click', () => {
+            const htmlEl = document.documentElement;
+            const isDark = htmlEl.classList.toggle('dark');
+            if (isDark) {
+                sunIcon.classList.remove('hidden');
+                moonIcon.classList.add('hidden');
+            } else {
+                sunIcon.classList.add('hidden');
+                moonIcon.classList.remove('hidden');
+            }
+        });
+
+        // Keyboard Arrow Navigation
+        document.addEventListener('keydown', (e) => {
+            if (isScrollMode) return;
+            if (e.key === 'ArrowRight') {
+                goToChapter(currentIndex + 1);
+            } else if (e.key === 'ArrowLeft') {
+                goToChapter(currentIndex - 1);
+            }
+        });
+
+        // Touch Swipe Support for Mobile Storybook Navigation
+        let touchStartX = 0;
+        let touchEndX = 0;
+        storyStage.addEventListener('touchstart', (e) => {
+            touchStartX = e.changedTouches[0].screenX;
+        }, { passive: true });
+
+        storyStage.addEventListener('touchend', (e) => {
+            touchEndX = e.changedTouches[0].screenX;
+            const delta = touchEndX - touchStartX;
+            if (Math.abs(delta) > 50 && !isScrollMode) {
+                if (delta < 0) {
+                    goToChapter(currentIndex + 1);
+                } else {
+                    goToChapter(currentIndex - 1);
+                }
+            }
+        }, { passive: true });
+
+        // Initialize the application on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            renderStorybookScene(0);
+        });
+    </script>
+</body>
+</html>
